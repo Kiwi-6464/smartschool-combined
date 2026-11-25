@@ -20,7 +20,7 @@
     ".card { width: min(440px, 100%); border-radius: 22px; padding: 22px 24px 20px; background: var(--ssc-base00, #fff); box-shadow: 0 30px 80px -20px rgba(0,0,0,.55), 0 0 0 1px rgba(128,128,128,.25); animation: pop .22s cubic-bezier(.34,1.56,.64,1); }",
     "@keyframes pop { from { transform: scale(.94); opacity: 0; } }",
     ".head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }",
-    ".ico { flex: none; width: 40px; height: 40px; border-radius: 13px; display: grid; place-items: center; font-size: 20px; color: #fff; background: linear-gradient(135deg,#f59e0b,#eab308); }",
+    ".ico { flex: none; width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; color: var(--ssc-accent, #2b6cb0); background: color-mix(in srgb, var(--ssc-accent, #2b6cb0) 14%, transparent); }",
     "h1 { margin: 0; font-size: 18px; line-height: 1.25; overflow-wrap: anywhere; }",
     "p { margin: 0 0 16px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 50vh; overflow: auto; }",
     ".foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }",
@@ -32,9 +32,13 @@
   var queue = [];
   var current = null;
 
+  var known = {};   // ids queued or on screen: a second check while the popup is open does not show them twice
+
   function show(items, onSeen) {
     (items || []).forEach(function (it) {
-      if (it && typeof it.title === "string" && typeof it.body === "string") queue.push({ it: it, onSeen: onSeen });
+      if (!it || typeof it.title !== "string" || typeof it.body !== "string" || (it.id && known[it.id])) return;
+      if (it.id) known[it.id] = 1;
+      queue.push({ it: it, onSeen: onSeen });
     });
     if (!current) next();
   }
@@ -57,7 +61,7 @@
     dim.setAttribute("role", "dialog"); dim.setAttribute("aria-modal", "true");
     var card = document.createElement("div"); card.className = "card";
     var head = document.createElement("div"); head.className = "head";
-    var ico = document.createElement("div"); ico.className = "ico"; ico.textContent = "🔔";
+    var ico = document.createElement("div"); ico.className = "ico"; ico.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6.5 16.5v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14zM10 20.5a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     var h = document.createElement("h1"); h.textContent = it.title;
     head.appendChild(ico); head.appendChild(h);
     var p = document.createElement("p"); p.textContent = it.body;

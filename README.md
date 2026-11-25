@@ -38,8 +38,8 @@
 
 <p align="center"><img src="assets/screenshots/settings.webp" alt="Themes and look" width="560"></p>
 
-### 3. Everything in one place: the Islands hub
-One screen with six islands, opened from the "Islands" button in the top bar. Each island is explained further below.
+### 3. Everything in one place: the Hub
+One screen with a list of options (Arcade, School, Stadion, Boerderij, Schaken and, for one class, Rekentoestel), opened from the "Hub" button in the top bar. Each option is explained further below.
 - **Arcade**: a game hall with coins.
 - **Stadium**: your Ultimate Team (and the class league, for the classes it is open to).
 - **Farm**: build your own farm.
@@ -126,7 +126,7 @@ Tests: `node tests/chess-perft.js` and `node tests/chess-bot.js`.
 - [Smartschool++](https://github.com/sprksoft/smpp) by sprksoft: the settings window, top-bar icons and theme approach are based on it.
 - [CijferReveal](https://github.com/js664/CijferReveal) by js664: the card tilt, glare and flip effects of the grade reveal. Licensed under PolyForm Noncommercial 1.0.0.
 - Design inspiration (no code copied): [Apple Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/), [apple-ui-design](https://github.com/Tamoza4/apple-ui-design), [liquid-glass-component-kit](https://github.com/h0rhay/liquid-glass-component-kit), [glass-aurora-ui](https://github.com/IntMainJhy/glass-aurora-ui), [WindElements](https://github.com/muhammad-fiaz/WindElements), [typeui](https://github.com/bergside/typeui) and [SmarterSmartchool](https://github.com/EbbDrop/SmarterSmartchool).
-- 3D island art: models from [Poly Pizza](https://poly.pizza) under CC BY 3.0, see [assets/islands/CREDITS.md](assets/islands/CREDITS.md).
+- 3D island art (no longer used by the current version, the files are only still in this repository): models from [Poly Pizza](https://poly.pizza) under CC BY 3.0, see [assets/islands/CREDITS.md](assets/islands/CREDITS.md).
 - Farm art: [Kenney](https://kenney.nl) (CC0), see [farm/CREDITS.txt](farm/CREDITS.txt).
 
 ## Disclaimer

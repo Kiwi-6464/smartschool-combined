@@ -972,6 +972,7 @@
         })(cats[c]);
       }
       grid.appendChild(addThemeTile(container, s));
+      grid.appendChild(forumThemeTile());
       return;
     }
 
@@ -981,6 +982,7 @@
         grid.appendChild(customThemeTile(container, s, list[k], active === "custom" && s.customThemeId === list[k].id, choose));
       }
       grid.appendChild(addThemeTile(container, s));
+      grid.appendChild(forumThemeTile());
       return;
     }
 
@@ -1082,6 +1084,19 @@
   }
 
   /** The dashed "+" tile at the end of the grid; it opens the builder. */
+  /** Opens the student forum (class 5D-TWE) on its themes tab; the module loads on demand. */
+  function forumThemeTile() {
+    var tile = themeTile("Thema-forum", function () {
+      if (typeof window.sscLoadModule !== "function") return;
+      window.sscLoadModule("forum").then(function () { window.sscForumOpen({ tab: "themes" }); }, function () {});
+    }, false, function (img) {
+      img.innerHTML = '<svg viewBox="0 0 24 24" width="44" height="44" aria-hidden="true"><path d="M5 5.5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4.5 3.5v-3.5H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      img.style.cssText = "display:grid;place-items:center";
+    });
+    tile.setAttribute("aria-label", "Thema-forum van klas 5D-TWE openen");
+    return tile;
+  }
+
   function addThemeTile(container, s) {
     var tile = themeTile("Eigen thema", function () {
       openCustomThemeDialog(tile, s, function (next) {

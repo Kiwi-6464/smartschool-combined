@@ -4,65 +4,108 @@
     ".write": false,
     "plants": {
       "$userId": {
-        ".read": true,
-        ".write": "auth != null",
-        ".validate": "$userId.matches(/^[A-Za-z0-9_-]{1,64}$/) && newData.hasChildren(['plantedAt', 'updatedAt']) && newData.child('plantedAt').isNumber()"
+        ".read": "auth != null",
+        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || !data.exists() || !data.child('authUid').exists() || data.child('authUid').val() === auth.uid || data.child('updatedAt').val() < now - 2592000000)",
+        ".validate": "$userId.matches(/^[A-Za-z0-9_-]{1,64}$/) && newData.hasChildren(['plantedAt', 'updatedAt']) && newData.child('plantedAt').isNumber() && newData.child('updatedAt').isNumber() && newData.child('updatedAt').val() <= now + 120000 && (newData.child('authUid').val() === auth.uid || (!data.child('authUid').exists() && !newData.child('authUid').exists()))"
       }
     },
     "pets": {
       "$userId": {
-        ".read": true,
-        ".write": "auth != null",
-        ".validate": "$userId.matches(/^[A-Za-z0-9_-]{1,64}$/) && newData.hasChildren(['adoptedAt', 'species', 'name', 'updatedAt']) && newData.child('adoptedAt').isNumber() && newData.child('name').isString() && newData.child('name').val().length <= 16"
+        ".read": "auth != null",
+        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || !data.exists() || !data.child('authUid').exists() || data.child('authUid').val() === auth.uid || data.child('updatedAt').val() < now - 2592000000)",
+        ".validate": "$userId.matches(/^[A-Za-z0-9_-]{1,64}$/) && newData.hasChildren(['adoptedAt', 'species', 'name', 'updatedAt']) && newData.child('adoptedAt').isNumber() && newData.child('name').isString() && newData.child('name').val().length <= 16 && newData.child('updatedAt').isNumber() && newData.child('updatedAt').val() <= now + 120000 && (newData.child('authUid').val() === auth.uid || (!data.child('authUid').exists() && !newData.child('authUid').exists()))"
       }
     },
     "pets2": {
       "$userId": {
-        ".read": true,
-        ".write": "auth != null",
-        ".validate": "$userId.matches(/^[A-Za-z0-9_-]{1,64}$/) && newData.hasChildren(['adoptedAt', 'species', 'name', 'updatedAt']) && newData.child('adoptedAt').isNumber() && newData.child('name').isString() && newData.child('name').val().length <= 16"
+        ".read": "auth != null",
+        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || !data.exists() || !data.child('authUid').exists() || data.child('authUid').val() === auth.uid || data.child('updatedAt').val() < now - 2592000000)",
+        ".validate": "$userId.matches(/^[A-Za-z0-9_-]{1,64}$/) && newData.hasChildren(['adoptedAt', 'species', 'name', 'updatedAt']) && newData.child('adoptedAt').isNumber() && newData.child('name').isString() && newData.child('name').val().length <= 16 && newData.child('updatedAt').isNumber() && newData.child('updatedAt').val() <= now + 120000 && (newData.child('authUid').val() === auth.uid || (!data.child('authUid').exists() && !newData.child('authUid').exists()))"
       }
     },
     "economies": {
       "$userId": {
-        ".read": true,
-        ".write": "auth != null",
-        ".validate": "$userId.matches(/^[A-Za-z0-9_-]{1,64}$/) && newData.hasChildren(['coins', 'updatedAt']) && newData.child('coins').isNumber() && newData.child('updatedAt').isNumber() && (root.child('admins').child(auth.uid).val() === true || newData.child('adminSetAt').val() === (data.child('adminSetAt').exists() ? data.child('adminSetAt').val() : 0))"
+        ".read": "auth != null",
+        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || !data.exists() || !data.child('authUid').exists() || data.child('authUid').val() === auth.uid)",
+        ".validate": "$userId.matches(/^[A-Za-z0-9_-]{1,64}$/) && newData.hasChildren(['coins', 'updatedAt']) && newData.child('coins').isNumber() && newData.child('coins').val() >= 0 && newData.child('coins').val() <= 1000000000000000 && newData.child('updatedAt').isNumber() && (root.child('admins').child(auth.uid).val() === true || (newData.child('authUid').val() === auth.uid && newData.child('adminSetAt').val() === (data.child('adminSetAt').exists() ? data.child('adminSetAt').val() : 0) && newData.child('unlimited').val() === (data.child('unlimited').exists() ? data.child('unlimited').val() : 0) && newData.child('updatedAt').val() <= now + 120000 && (data.exists() ? (newData.child('updatedAt').val() >= data.child('updatedAt').val() && newData.child('coins').val() <= data.child('coins').val() + ((newData.child('updatedAt').val() - data.child('updatedAt').val()) < 3600000 ? (newData.child('updatedAt').val() - data.child('updatedAt').val()) : 3600000)) : newData.child('coins').val() <= 200000)))"
       }
     },
     "farms": {
       "$userId": {
-        ".read": true,
-        ".write": "auth != null",
-        ".validate": "$userId.matches(/^[A-Za-z0-9_-]{1,64}$/) && newData.hasChildren(['data', 'updatedAt']) && newData.child('data').isString() && newData.child('data').val().length <= 60000 && newData.child('updatedAt').isNumber()"
+        ".read": "auth != null",
+        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || !data.exists() || !data.child('authUid').exists() || data.child('authUid').val() === auth.uid || data.child('updatedAt').val() < now - 2592000000)",
+        ".validate": "$userId.matches(/^[A-Za-z0-9_-]{1,64}$/) && newData.hasChildren(['data', 'updatedAt']) && newData.child('data').isString() && newData.child('data').val().length <= 60000 && newData.child('updatedAt').isNumber() && newData.child('updatedAt').val() <= now + 120000 && (newData.child('authUid').val() === auth.uid || (!data.child('authUid').exists() && !newData.child('authUid').exists()))"
       }
     },
     "announcements": {
       ".read": "auth != null",
       "$id": {
         ".write": "auth != null && root.child('admins').child(auth.uid).val() === true",
-        "seen": {
-          "$uid": {
-            ".write": "auth != null",
-            ".validate": "$uid.matches(/^[A-Za-z0-9_-]{1,64}$/) && newData.isNumber()"
-          }
-        },
         ".validate": "newData.hasChildren(['title', 'body', 'createdAt', 'toAll']) && newData.child('title').isString() && newData.child('title').val().length >= 1 && newData.child('title').val().length <= 80 && newData.child('body').isString() && newData.child('body').val().length >= 1 && newData.child('body').val().length <= 600 && newData.child('createdAt').isNumber() && newData.child('toAll').isBoolean()"
       }
     },
+    "announcementSeen": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
+      "$id": {
+        ".write": "auth != null && root.child('admins').child(auth.uid).val() === true && !newData.exists()",
+        "$userId": {
+          ".write": "auth != null && !data.exists() && root.child('announcements').child($id).exists()",
+          ".validate": "$userId.matches(/^[A-Za-z0-9_-]{1,64}$/) && newData.isNumber()"
+        }
+      }
+    },
+    "forum": {
+      ".read": "auth != null",
+      "levels": {
+        "$id": {
+          ".write": "auth != null && ((!data.exists() && newData.child('authUid').val() === auth.uid) || (data.exists() && (data.child('authUid').val() === auth.uid || root.child('admins').child(auth.uid).val() === true)))",
+          ".validate": "!newData.exists() || (newData.hasChildren(['userId', 'name', 'title', 'data', 'createdAt', 'authUid']) && newData.child('authUid').val() === (data.exists() ? data.child('authUid').val() : auth.uid) && newData.child('userId').isString() && newData.child('userId').val().length <= 64 && newData.child('name').isString() && newData.child('name').val().length <= 40 && newData.child('title').isString() && newData.child('title').val().length >= 1 && newData.child('title').val().length <= 40 && newData.child('data').isString() && newData.child('data').val().length <= 14000 && newData.child('createdAt').isNumber())"
+        }
+      },
+      "themes": {
+        "$id": {
+          ".write": "auth != null && ((!data.exists() && newData.child('authUid').val() === auth.uid) || (data.exists() && (data.child('authUid').val() === auth.uid || root.child('admins').child(auth.uid).val() === true)))",
+          ".validate": "!newData.exists() || (newData.hasChildren(['userId', 'name', 'title', 'bg', 'card', 'text', 'accent', 'border', 'createdAt', 'authUid', 'approved']) && newData.child('authUid').val() === (data.exists() ? data.child('authUid').val() : auth.uid) && newData.child('userId').isString() && newData.child('userId').val().length <= 64 && newData.child('name').isString() && newData.child('name').val().length <= 40 && newData.child('title').isString() && newData.child('title').val().length >= 1 && newData.child('title').val().length <= 40 && newData.child('bg').val().matches(/^#[0-9a-fA-F]{6}$/) && newData.child('card').val().matches(/^#[0-9a-fA-F]{6}$/) && newData.child('text').val().matches(/^#[0-9a-fA-F]{6}$/) && newData.child('accent').val().matches(/^#[0-9a-fA-F]{6}$/) && newData.child('border').val().matches(/^#[0-9a-fA-F]{6}$/) && newData.child('createdAt').isNumber() && newData.child('approved').isBoolean() && (newData.child('approved').val() === false || root.child('admins').child(auth.uid).val() === true))"
+        }
+      },
+      "themeImages": {
+        "$id": {
+          ".write": "auth != null && ((root.child('forum').child('themes').child($id).child('authUid').val() === auth.uid && root.child('forum').child('themes').child($id).child('approved').val() !== true) || root.child('admins').child(auth.uid).val() === true)",
+          ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 140000 && newData.val().beginsWith('data:image/jpeg;base64,'))"
+        }
+      },
+      "votes": {
+        "levels": {
+          "$id": {
+            "$uid": {
+              ".write": "auth != null && $uid === auth.uid",
+              ".validate": "!newData.exists() || newData.val() === 1 || newData.val() === -1"
+            }
+          }
+        },
+        "themes": {
+          "$id": {
+            "$uid": {
+              ".write": "auth != null && $uid === auth.uid",
+              ".validate": "!newData.exists() || newData.val() === 1 || newData.val() === -1"
+            }
+          }
+        }
+      }
+    },
     "leagues": {
-      ".read": true,
+      ".read": "auth != null",
       "$class": {
         "members": {
           "$userId": {
-            ".write": "auth != null && (!data.exists() || !data.child('authUid').exists() || data.child('authUid').val() === auth.uid) && (!newData.exists() || newData.child('authUid').val() === auth.uid)",
+            ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || ((!data.exists() || !data.child('authUid').exists() || data.child('authUid').val() === auth.uid) && ($userId !== '4005_14660_0' || data.child('authUid').val() === auth.uid) && (!newData.exists() || newData.child('authUid').val() === auth.uid)))",
             ".validate": "newData.hasChildren(['userId', 'displayName', 'className', 'teamData', 'lastUpdated', 'authUid']) && newData.child('userId').val() === $userId && newData.child('className').val() === $class && newData.child('displayName').isString() && newData.child('displayName').val().length <= 40 && newData.child('teamData').isString() && newData.child('teamData').val().length <= 8000 && newData.child('lastUpdated').isNumber()"
           }
         },
         "matches": {
           "$weekId": {
             ".write": "auth != null && ((!data.exists() && newData.exists()) || root.child('admins').child(auth.uid).val() === true)",
-            ".validate": "$weekId.matches(/^[0-9]{4}-W[0-9]{2}$/) && newData.hasChildren(['weekend', 'matches']) && newData.child('weekend').val() === $weekId"
+            ".validate": "$weekId.matches(/^[0-9]{4}-W[0-9]{2}$/) && newData.hasChildren(['weekend', 'matches']) && newData.child('weekend').val() === $weekId && (data.exists() || (newData.child('start').isNumber() && newData.child('start').val() >= now - 1209600000 && newData.child('start').val() <= now + 604800000 && newData.child('simulatedAt').isNumber() && newData.child('simulatedAt').val() >= now - 86400000 && newData.child('simulatedAt').val() <= now + 86400000))"
           }
         },
         "calculatorPrograms": {

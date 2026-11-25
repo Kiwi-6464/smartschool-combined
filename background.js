@@ -297,10 +297,14 @@ function cleanWeekend(weekId, data) {
   if (data.weekend !== weekId || typeof data.matches !== "object" || !data.matches) return null;
   var keys = Object.keys(data.matches);
   if (!keys.length || keys.length > 100) return null;
+  // The weekend must be the current or the previous one: start is its Saturday, weekId must be that Saturday's ISO week.
+  var start = Number(data.start) || 0, DAY_MS = 86400000, nowMs = Date.now();
+  if (start < nowMs - 14 * DAY_MS || start > nowMs + 7 * DAY_MS || self.sscLeague.weekId(new Date(start)) !== weekId) return null;
+  var seenUsers = {};
   var out = {
     weekend: weekId,
-    start: Number(data.start) || 0,
-    simulatedAt: Date.now(),
+    start: start,
+    simulatedAt: nowMs,
     matches: {},
   };
   if (data.bye !== undefined) {
@@ -312,6 +316,8 @@ function cleanWeekend(weekId, data) {
     var m = data.matches[k];
     if (!/^m\d{1,3}$/.test(k) || !m) return null;
     if (!ID_RX.test(String(m.user1)) || !ID_RX.test(String(m.user2)) || m.user1 === m.user2) return null;
+    if (seenUsers[m.user1] || seenUsers[m.user2] || (out.bye !== undefined && (out.bye === m.user1 || out.bye === m.user2))) return null; // one match per player
+    seenUsers[m.user1] = seenUsers[m.user2] = 1;
     var s1 = Number(m.score1);
     var s2 = Number(m.score2);
     if (!(s1 >= 0 && s1 <= 11 && s1 % 1 === 0 && s2 >= 0 && s2 <= 11 && s2 % 1 === 0 && s1 + s2 <= 11)) return null;
@@ -320,7 +326,7 @@ function cleanWeekend(weekId, data) {
       if (ids.length > 11) return null;
       var clean = {};
       for (var j = 0; j < ids.length; j++) {
-        if (!ID_RX.test(ids[j]) || !(Number(l[ids[j]]) > 0)) return null;
+        if (!ID_RX.test(ids[j]) || !(Number(l[ids[j]]) > 0) || Number(l[ids[j]]) > start + 10 * DAY_MS) return null; // a card rests until start + 9 days
         clean[ids[j]] = Number(l[ids[j]]);
       }
       return clean;
@@ -565,7 +571,7 @@ var STATE_KINDS = {
     node: "plants",
     required: "plantedAt",
     numbers: ["v", "plantedAt", "growthDays", "lastGrowAt", "water", "waterAt", "lastWaterAt", "sunDays", "updatedAt"],
-    strings: { lastSunDay: /^(\d{4}-\d{2}-\d{2})?$/ },
+    strings: { lastSunDay: /^(\d{4}-\d{2}-\d{2})?$/, authUid: /^[A-Za-z0-9_-]{0,64}$/ },
   },
   pet: {
     node: "pets",
@@ -579,15 +585,16 @@ var STATE_KINDS = {
 STATE_KINDS.economy = {
   node: "economies",
   required: "updatedAt",
-  numbers: ["coins", "peak", "barn", "toys", "fert", "updatedAt", "adminSetAt"],
-  strings: {},
+  numbers: ["coins", "peak", "barn", "toys", "fert", "updatedAt", "adminSetAt", "unlimited"],
+  // authUid: the anonymous Firebase account that owns the balance; only that account (or an admin) may change it (see database.rules.json).
+  strings: { authUid: /^[A-Za-z0-9_-]{0,64}$/ },
 };
 // The farm game: one JSON string per user (the game keeps its own shape, the string is capped).
 STATE_KINDS.farm = {
   node: "farms",
   required: "updatedAt",
   numbers: ["level", "updatedAt"],
-  strings: { data: /^[sS]{2,60000}$/ },
+  strings: { data: /^[sS]{2,60000}$/, authUid: /^[A-Za-z0-9_-]{0,64}$/ },
 };
 // A second animal (a cat and a dog can live on the farm together): same shape, its own node.
 STATE_KINDS.pet2 = Object.assign({}, STATE_KINDS.pet, { node: "pets2" });
@@ -598,7 +605,7 @@ function cleanState(kind, value) {
   var out = {};
   spec.numbers.forEach(function (k) {
     var v = Number(value[k]);
-    out[k] = isFinite(v) && v >= 0 ? Math.min(v, 1e13) : 0;
+    out[k] = isFinite(v) && v >= 0 ? Math.min(v, 1e15) : 0;
   });
   if (!(out[spec.required] > 0)) return null;
   var ok = true;
@@ -631,7 +638,16 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
       sendResponse({ ok: false, error: "bad_state" });
       return;
     }
-    request = rtdbRequest("PUT", [spec.node, userId], clean).then(function (res) {
+    // A balance belongs to the anonymous account that saves it. Only the admin board (keepOwner) may write somebody else's balance and
+    // leaves the owner as it was; the database rules refuse anybody else who tries that.
+    // plants, pets and farms are owned the same way (rules: records without an owner stay open for older versions until their owner saves once).
+    var owned = authToken().then(function (auth) {
+      if (msg.kind === "economy" && msg.keepOwner === true) { if (!clean.authUid) delete clean.authUid; }
+      else if (auth && auth.uid) clean.authUid = auth.uid;
+      else delete clean.authUid;
+      return clean;
+    });
+    request = owned.then(function (body) { return rtdbRequest("PUT", [spec.node, userId], body); }).then(function (res) {
       return res.ok ? { ok: true } : { ok: false, error: "http", status: res.status };
     });
   }
@@ -692,13 +708,23 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     return;
   }
   var since = Number(msg.since) || 0;
+  // ids this device already closed (or is showing in another tab): never sent again, so nothing depends on clocks agreeing
+  var skip = {};
+  (Array.isArray(msg.skip) ? msg.skip : []).slice(0, 500).forEach(function (id) { if (typeof id === "string" && id.length <= 40) skip[id] = 1; });
   rtdbRequest("GET", ["announcements"]).then(function (res) {
     if (!res.ok) return { ok: false, error: "http", status: res.status };
     var all = annItems(res.data);
-    if (msg.type === "ssc:announceList") return { ok: true, items: all.slice(-50).reverse() };
+    if (msg.type === "ssc:announceList") {
+      // Receipts live in announcementSeen/{id}/{userId} (admin-read only); old ones stay under announcements/{id}/seen.
+      return rtdbRequest("GET", ["announcementSeen"]).then(function (seenRes) {
+        var extra = seenRes.ok && seenRes.data && typeof seenRes.data === "object" ? seenRes.data : {};
+        all.forEach(function (it) { if (extra[it.id] && typeof extra[it.id] === "object") it.seen = Object.assign({}, it.seen, extra[it.id]); });
+        return { ok: true, items: all.slice(-50).reverse() };
+      });
+    }
     var mine = all.filter(function (it) {
-      return it.createdAt > since && (it.toAll || it.toIds.indexOf(userId) !== -1);
-    }).slice(0, 5).map(function (it) { return { id: it.id, title: it.title, body: it.body, createdAt: it.createdAt }; });
+      return it.createdAt > since && !skip[it.id] && (it.toAll || it.toIds.indexOf(userId) !== -1);
+    }).slice(0, 20).map(function (it) { return { id: it.id, title: it.title, body: it.body, createdAt: it.createdAt }; });
     return { ok: true, items: mine };
   }).then(sendResponse, function () {
     sendResponse({ ok: false, error: "network" });
@@ -706,14 +732,14 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   return true;
 });
 
-/* Delivery receipt: this student's extension got the message (announcements/{id}/seen/{userId} = time). */
+/* Delivery receipt: this student's extension got the message (announcementSeen/{id}/{userId} = time, written once). */
 chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   if (!msg || msg.type !== "ssc:announceSeen") return;
   if (typeof msg.id !== "string" || !/^[-A-Za-z0-9_]{1,40}$/.test(msg.id) || typeof msg.userId !== "string" || !STATE_USER_RX.test(msg.userId)) {
     sendResponse({ ok: false, error: "bad_request" });
     return;
   }
-  rtdbRequest("PUT", ["announcements", msg.id, "seen", msg.userId], Date.now()).then(function (res) {
+  rtdbRequest("PUT", ["announcementSeen", msg.id, msg.userId], Date.now()).then(function (res) {
     return res.ok ? { ok: true } : { ok: false, error: "http", status: res.status };
   }).then(sendResponse, function () { sendResponse({ ok: false, error: "network" }); });
   return true;
@@ -726,6 +752,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
       sendResponse({ ok: false, error: "bad_request" });
       return;
     }
+    rtdbRequest("DELETE", ["announcementSeen", msg.id]).catch(function () {});
     rtdbRequest("DELETE", ["announcements", msg.id]).then(function (res) {
       return res.ok ? { ok: true } : { ok: false, error: "http", status: res.status };
     }).then(sendResponse, function () { sendResponse({ ok: false, error: "network" }); });
@@ -749,6 +776,162 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   return true;
 });
 
+/* ---------- forum: levels and full themes made by students ----------
+ * Database: forum/levels/{pushId} and forum/themes/{pushId} (the post), forum/themeImages/{pushId} (the wallpaper of a theme, apart so
+ * the list stays small), forum/votes/{kind}/{pushId}/{firebase uid} = 1 | -1 (one vote per install, not per typed user id).
+ * Only class "TWE" posts: the rules cannot know a class, so that is checked here and in forum.js, like the league. A theme is
+ * shown to others once an admin sets approved = true (the rules refuse anyone else). Every level is re-cleaned on the way in and
+ * out, and the game clamps it once more (hub-geometry.js levelFromData).
+ */
+var FORUM_ID_RX = /^[-A-Za-z0-9_]{1,40}$/;
+var FORUM_HEX_RX = /^#[0-9a-fA-F]{6}$/;
+var FORUM_IMG_RX = /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/;
+var FORUM_TOKEN_RX = /^([sdbtpoCSBUNFWhK])(\d{1,3}),(\d)$/;
+var FORUM_COLORS = ["bg", "card", "text", "accent", "border"];
+
+function forumTwe(c) {
+  return /(^|[^a-z])twe([^a-z]|$)/i.test(String(c || ""));
+}
+
+/** A level as the JSON text we store ({ v: 2 or 3, o: "s12,0;b20,1;...", p }), or null when anything in it is not allowed. Same rules as hub-geometry.js parseObjects. */
+function forumCleanLevel(raw) {
+  var d;
+  try { d = JSON.parse(raw); } catch (e) { return null; }
+  if (!d || (d.v !== 2 && d.v !== 3) || typeof d.o !== "string" || d.o.length < 4 || d.o.length > 14000) return null;
+  var parts = d.o.split(";");
+  if (parts.length > 1500) return null;
+  var out = [], seen = {};
+  for (var i = 0; i < parts.length; i++) {
+    var m = FORUM_TOKEN_RX.exec(parts[i]);
+    if (!m) return null;
+    var column = m[1] === "t" || "CSBUNFW".indexOf(m[1]) !== -1, key = m[1] === "K" ? m[2] + "K" : m[2] + "," + m[3];
+    if (+m[2] >= 400 || (m[1] === "K" ? +m[3] >= 6 : column ? +m[3] !== 9 : +m[3] >= 9)) return null;
+    if (seen[key]) continue;
+    seen[key] = 1;
+    out.push(parts[i]);
+  }
+  var p = Math.floor(Number(d.p));
+  var o = out.join(";");
+  // v3 only when it uses half blocks or colour triggers, so older extension versions keep reading plain levels
+  return JSON.stringify({ v: /(^|;)[hK]/.test(o) ? 3 : 2, o: o, p: p >= 0 && p < 6 ? p : 0 });
+}
+
+function forumFail(res) {
+  if (res.status === 401 || res.status === 403) return { ok: false, error: "denied", status: res.status };
+  return { ok: false, error: "http", status: res.status };
+}
+
+function forumList(kind) {
+  return authToken().then(function (auth) {
+    return Promise.all([rtdbRequest("GET", ["forum", kind]), rtdbRequest("GET", ["forum", "votes", kind])]).then(function (r) {
+      if (!r[0].ok) return forumFail(r[0]);
+      var posts = r[0].data && typeof r[0].data === "object" ? r[0].data : {};
+      var votes = r[1].ok && r[1].data && typeof r[1].data === "object" ? r[1].data : {};
+      var items = [];
+      Object.keys(posts).forEach(function (id) {
+        var v = posts[id];
+        if (!FORUM_ID_RX.test(id) || !v || typeof v !== "object" || typeof v.title !== "string") return;
+        var vs = votes[id] && typeof votes[id] === "object" ? votes[id] : {};
+        var up = 0, down = 0;
+        Object.keys(vs).forEach(function (u) { if (vs[u] === 1) up++; else if (vs[u] === -1) down++; });
+        var it = {
+          id: id, title: v.title.slice(0, 40), name: typeof v.name === "string" ? v.name.slice(0, 40) : "Leerling",
+          createdAt: Number(v.createdAt) || 0, up: up, down: down,
+          mine: auth && vs[auth.uid] === 1 ? 1 : auth && vs[auth.uid] === -1 ? -1 : 0,
+          own: !!auth && v.authUid === auth.uid,
+        };
+        if (kind === "levels") {
+          var clean = typeof v.data === "string" ? forumCleanLevel(v.data) : null;
+          if (!clean) return;
+          it.data = clean;
+        } else {
+          var okColors = FORUM_COLORS.every(function (k) { return typeof v[k] === "string" && FORUM_HEX_RX.test(v[k]); });
+          if (!okColors) return;
+          FORUM_COLORS.forEach(function (k) { it[k] = v[k]; });
+          it.approved = v.approved === true;
+          it.hasImage = v.hasImage === true;
+        }
+        items.push(it);
+      });
+      return { ok: true, items: items.slice(0, 300) };
+    });
+  });
+}
+
+function forumPost(m) {
+  var kind = m.kind;
+  var userId = typeof m.userId === "string" ? m.userId.trim() : "";
+  var name = typeof m.name === "string" ? m.name.trim().slice(0, 40) : "";
+  var title = typeof m.title === "string" ? m.title.trim() : "";
+  if (!STATE_USER_RX.test(userId) || !title || title.length > 40) return Promise.resolve({ ok: false, error: "bad_request" });
+  if (!forumTwe(m.className)) return Promise.resolve({ ok: false, error: "not_allowed" });
+  var rec = { userId: userId, name: name || "Leerling", title: title, createdAt: Date.now() };
+  if (kind === "levels") {
+    var data = null;
+    try { data = forumCleanLevel(JSON.stringify(m.data)); } catch (e) { data = null; }
+    if (!data || data.length > 14000) return Promise.resolve({ ok: false, error: "bad_level" });
+    rec.data = data;
+  } else {
+    var c = m.colors || {};
+    for (var i = 0; i < FORUM_COLORS.length; i++) {
+      if (typeof c[FORUM_COLORS[i]] !== "string" || !FORUM_HEX_RX.test(c[FORUM_COLORS[i]])) return Promise.resolve({ ok: false, error: "bad_theme" });
+      rec[FORUM_COLORS[i]] = c[FORUM_COLORS[i]];
+    }
+    if (m.image !== undefined && m.image !== null && m.image !== "" && (typeof m.image !== "string" || m.image.length > 140000 || !FORUM_IMG_RX.test(m.image))) {
+      return Promise.resolve({ ok: false, error: "bad_image" });
+    }
+    rec.approved = false;
+    rec.hasImage = !!m.image;
+  }
+  return authToken().then(function (auth) {
+    if (!auth) return { ok: false, error: "network" };
+    rec.authUid = auth.uid;
+    return rtdbRequest("POST", ["forum", kind], rec).then(function (res) {
+      if (!res.ok) return forumFail(res);
+      var id = res.data && res.data.name;
+      if (kind !== "themes" || !rec.hasImage) return { ok: true, id: id };
+      return rtdbRequest("PUT", ["forum", "themeImages", id], m.image).then(function (r2) {
+        if (r2.ok) return { ok: true, id: id };
+        return rtdbRequest("DELETE", ["forum", "themes", id]).then(function () { return forumFail(r2); });
+      });
+    });
+  });
+}
+
+chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
+  if (!msg || typeof msg.type !== "string" || msg.type.indexOf("ssc:forum") !== 0) return;
+  var kind = msg.kind;
+  var id = msg.id;
+  var kindOk = kind === "levels" || kind === "themes";
+  var idOk = typeof id === "string" && FORUM_ID_RX.test(id);
+  var job = null;
+  if (msg.type === "ssc:forumList" && kindOk) job = forumList(kind);
+  else if (msg.type === "ssc:forumPost" && kindOk) job = forumPost(msg);
+  else if (msg.type === "ssc:forumVote" && kindOk && idOk && (msg.v === 1 || msg.v === -1 || msg.v === 0)) {
+    job = authToken().then(function (auth) {
+      if (!auth) return { ok: false, error: "network" };
+      var path = ["forum", "votes", kind, id, auth.uid];
+      return (msg.v === 0 ? rtdbRequest("DELETE", path) : rtdbRequest("PUT", path, msg.v)).then(function (res) { return res.ok ? { ok: true } : forumFail(res); });
+    });
+  } else if (msg.type === "ssc:forumApprove" && idOk) {
+    job = rtdbRequest("PUT", ["forum", "themes", id, "approved"], true).then(function (res) { return res.ok ? { ok: true } : forumFail(res); });
+  } else if (msg.type === "ssc:forumDelete" && kindOk && idOk) {
+    var first = kind === "themes" ? rtdbRequest("DELETE", ["forum", "themeImages", id]) : Promise.resolve(null);
+    job = first.then(function () { return rtdbRequest("DELETE", ["forum", kind, id]); }).then(function (res) { return res.ok ? { ok: true } : forumFail(res); });
+  } else if (msg.type === "ssc:forumImage" && idOk) {
+    job = rtdbRequest("GET", ["forum", "themeImages", id]).then(function (res) {
+      if (!res.ok) return forumFail(res);
+      return { ok: true, image: typeof res.data === "string" && FORUM_IMG_RX.test(res.data) ? res.data : "" };
+    });
+  }
+  if (!job) {
+    sendResponse({ ok: false, error: "bad_request" });
+    return;
+  }
+  job.then(sendResponse, function () { sendResponse({ ok: false, error: "network" }); });
+  return true;
+});
+
 /* ---------- on-demand modules (lazy.js) ---------- */
 
 /**
@@ -756,7 +939,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
  * same isolated world as the manifest's content scripts. Only these files;
  * anything else in the message is refused.
  */
-var INJECTABLE = ["league.js", "team.js", "ti84.js", "widget-games.js", "widget-3d.js", "widgets.js", "widget-system.js", "hub-games.js", "hub-geometry.js", "hub-poker.js", "hub.js", "farm/assets/atlas.js", "farm/assets/masks.js", "farm/data.js", "farm/css.js", "farm/game.js", "hub-farm.js", "chess-engine.js", "chess-bot.js", "hub-chess.js", "welcome.js", "admin.js", "announce.js"];
+var INJECTABLE = ["league.js", "team.js", "ti84.js", "widget-games.js", "widget-3d.js", "widgets.js", "widget-system.js", "hub-games.js", "hub-geometry.js", "hub-poker.js", "hub-arcade3.js", "hub.js", "farm/assets/atlas.js", "farm/assets/masks.js", "farm/data.js", "farm/css.js", "farm/game.js", "hub-farm.js", "chess-engine.js", "chess-bot.js", "hub-chess.js", "welcome.js", "admin.js", "announce.js", "forum.js"];
 
 chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   if (!msg || msg.type !== "ssc:inject") return;

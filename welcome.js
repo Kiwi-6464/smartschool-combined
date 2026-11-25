@@ -22,7 +22,7 @@
   function features(access) {
     return [
       ["Thema's en live achtergronden", "Kies een stijl, ook met bewegende wallpaper."],
-      ["Islands", "Eén hub met Arcade, School, Stadion, Boerderij, Schaken" + (access.calc ? " en je rekentoestel." : " en meer.")],
+      ["Hub", "Eén hub met Arcade, School, Stadion, Boerderij, Schaken" + (access.calc ? " en je rekentoestel." : " en meer.")],
       ["Ultimate Team", "Verzamel kaarten, bouw je team en bekijk de walkout-animaties."],
       access.league && ["Competitie", "Vergelijk je team met je klas in een echte ranglijst."],
       ["Schaken", "Tegen bots met klok en analyse, of samen op één scherm."],
@@ -195,7 +195,7 @@
     var m = open("Welkom bij Smartschool Combined");
     m.card.appendChild(el("p", "wl-kicker", "Nieuw in " + (chrome.runtime.getManifest().version)));
     m.card.appendChild(el("h2", "wl-title", "Welkom bij Smartschool Combined"));
-    m.card.appendChild(el("p", "wl-sub", "Dit zit er nu in. Open de Islands-knop bovenaan om te beginnen."));
+    m.card.appendChild(el("p", "wl-sub", "Dit zit er nu in. Open de Hub-knop bovenaan om te beginnen."));
     var ul = el("ul", "wl-list");
     features(access).forEach(function (f) {
       var li = el("li");

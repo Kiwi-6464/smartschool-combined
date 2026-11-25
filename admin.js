@@ -20,33 +20,33 @@
     ":host { all: initial; }",
     "* { box-sizing: border-box; }",
     ".dim { position: fixed; inset: 0; background: rgba(8,10,16,.62); display: grid; place-items: center; padding: 3vh 3vw; font: 14px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif; color: var(--ssc-text, #1a1a2e); }",
-    ".win { width: min(1180px, 100%); height: min(780px, 100%); display: flex; border-radius: 22px; overflow: hidden;",
-    "  background: var(--ssc-base00, #f6f7fb); box-shadow: 0 30px 90px -20px rgba(0,0,0,.55), 0 0 0 1px rgba(128,128,128,.25); }",
+    ".win { width: min(1180px, 100%); height: min(780px, 100%); display: flex; border-radius: 14px; overflow: hidden;",
+    "  background: var(--ssc-base00, #f6f7fb); box-shadow: 0 24px 60px -24px rgba(0,0,0,.5), 0 0 0 1px rgba(128,128,128,.28); }",
     ".side { flex: none; width: 250px; padding: 14px; display: flex; flex-direction: column; gap: 10px; overflow: auto;",
     "  background: color-mix(in srgb, var(--ssc-text, #1a1a2e) 5%, var(--ssc-base00, #f6f7fb)); border-right: 1px solid rgba(128,128,128,.22); }",
-    ".card { padding: 12px 14px; border-radius: 16px; background: var(--ssc-base00, #fff); box-shadow: 0 1px 0 rgba(255,255,255,.4) inset, 0 6px 16px -10px rgba(0,0,0,.35); }",
+    ".card { padding: 12px 14px; border-radius: 10px; background: var(--ssc-base00, #fff); box-shadow: 0 0 0 1px rgba(128,128,128,.22) inset; }",
     ".card b { display: block; font-size: 15px; } .card span { font-size: 12px; opacity: .7; }",
-    ".nav { display: flex; align-items: center; gap: 11px; padding: 10px 12px; border-radius: 16px; border: 1px solid transparent; background: var(--ssc-base00, #fff); cursor: pointer; font: inherit; color: inherit; text-align: left; width: 100%;",
-    "  box-shadow: 0 6px 16px -12px rgba(0,0,0,.4); transition: transform .15s, box-shadow .15s; }",
-    ".nav:hover { transform: translateY(-1px); }",
-    ".nav[aria-current='page'] { border-color: var(--ssc-accent, #2b6cb0); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ssc-accent, #2b6cb0) 22%, transparent); }",
-    ".ico { flex: none; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; color: #fff; font-size: 17px; }",
+    ".nav { display: flex; align-items: center; gap: 11px; padding: 9px 10px; border-radius: 10px; border: 0; background: transparent; cursor: pointer; font: inherit; font-weight: 600; color: inherit; text-align: left; width: 100%; transition: background .15s; }",
+    ".nav:hover { background: color-mix(in srgb, var(--ssc-text, #1a1a2e) 7%, transparent); }",
+    ".nav[aria-current='page'] { background: color-mix(in srgb, var(--ssc-accent, #2b6cb0) 14%, transparent); color: var(--ssc-accent, #2b6cb0); }",
+    ".ico { flex: none; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: color-mix(in srgb, var(--ssc-text, #1a1a2e) 8%, transparent); color: inherit; }",
+    ".nav[aria-current='page'] .ico { background: color-mix(in srgb, var(--ssc-accent, #2b6cb0) 18%, transparent); }",
     ".main { flex: 1; min-width: 0; display: flex; flex-direction: column; }",
     ".top { display: flex; align-items: center; gap: 10px; padding: 18px 24px 8px; }",
     ".top h1 { margin: 0; font-size: 26px; flex: 1; letter-spacing: -.01em; }",
-    ".x { width: 34px; height: 34px; border-radius: 50%; border: 0; cursor: pointer; font: inherit; font-size: 18px; color: inherit; background: color-mix(in srgb, var(--ssc-text, #1a1a2e) 9%, transparent); }",
+    ".x { width: 32px; height: 32px; border-radius: 8px; border: 0; cursor: pointer; display: grid; place-items: center; color: inherit; background: color-mix(in srgb, var(--ssc-text, #1a1a2e) 9%, transparent); }",
     ".x:hover { background: color-mix(in srgb, var(--ssc-text, #1a1a2e) 16%, transparent); }",
     ".status { padding: 0 24px 8px; min-height: 26px; font-size: 13px; opacity: .85; }",
     ".status[data-kind='ok'] { color: #1f8f55; opacity: 1; } .status[data-kind='err'] { color: #c0392b; opacity: 1; font-weight: 600; }",
     ".body { flex: 1; overflow: auto; padding: 4px 24px 24px; }",
     "h2 { font-size: 16px; margin: 18px 0 8px; }",
-    ".panel { border-radius: 16px; background: color-mix(in srgb, var(--ssc-text, #1a1a2e) 4%, var(--ssc-base00, #fff)); padding: 6px 4px; box-shadow: 0 0 0 1px rgba(128,128,128,.16) inset; }",
+    ".panel { border-radius: 10px; background: color-mix(in srgb, var(--ssc-text, #1a1a2e) 4%, var(--ssc-base00, #fff)); padding: 6px 4px; box-shadow: 0 0 0 1px rgba(128,128,128,.16) inset; }",
     "table { border-collapse: collapse; width: 100%; } th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; opacity: .65; padding: 8px 12px; white-space: nowrap; }",
     "td { padding: 7px 12px; border-top: 1px solid rgba(128,128,128,.16); vertical-align: middle; } td.mut { opacity: .6; font-size: 12px; }",
-    "input[type=text], input[type=number], input[type=search], textarea { font: inherit; color: inherit; background: var(--ssc-base00, #fff); border: 1px solid rgba(128,128,128,.4); border-radius: 10px; padding: 7px 10px; min-width: 0; }",
+    "input[type=text], input[type=number], input[type=search], textarea { font: inherit; color: inherit; background: var(--ssc-base00, #fff); border: 1px solid rgba(128,128,128,.4); border-radius: 8px; padding: 7px 10px; min-width: 0; }",
     "input:focus, textarea:focus { outline: 2px solid var(--ssc-accent, #2b6cb0); outline-offset: 1px; }",
     "input[type=number] { width: 96px; text-align: right; } textarea { width: 100%; min-height: 120px; resize: vertical; }",
-    ".btn { font: inherit; font-weight: 600; color: var(--on-accent, #fff); background: var(--ssc-accent, #2b6cb0); border: 0; border-radius: 10px; padding: 8px 14px; cursor: pointer; }",
+    ".btn { font: inherit; font-weight: 600; color: var(--on-accent, #fff); background: var(--ssc-accent, #2b6cb0); border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; }",
     ".btn:hover:not(:disabled) { filter: brightness(1.08); } .btn:disabled { opacity: .5; cursor: default; }",
     ".btn.ghost { color: inherit; background: color-mix(in srgb, var(--ssc-text, #1a1a2e) 9%, transparent); }",
     ".btn.warn { background: #c0392b; color: #fff; } .btn.sm { padding: 5px 10px; font-size: 13px; }",
@@ -55,7 +55,7 @@
     ".hint { font-size: 12px; opacity: .65; } .count { font-size: 12px; opacity: .65; text-align: right; }",
     ".pick { max-height: 240px; overflow: auto; border-radius: 12px; border: 1px solid rgba(128,128,128,.3); padding: 4px 8px; background: var(--ssc-base00, #fff); }",
     ".pick label { display: flex; align-items: center; gap: 9px; padding: 5px 2px; cursor: pointer; }",
-    ".seg { display: inline-flex; border-radius: 12px; overflow: hidden; border: 1px solid rgba(128,128,128,.4); align-self: flex-start; }",
+    ".seg { display: inline-flex; border-radius: 8px; overflow: hidden; border: 1px solid rgba(128,128,128,.4); align-self: flex-start; }",
     ".seg button { font: inherit; border: 0; padding: 8px 16px; cursor: pointer; color: inherit; background: transparent; }",
     ".seg button[aria-pressed='true'] { background: var(--ssc-accent, #2b6cb0); color: var(--on-accent, #fff); font-weight: 600; }",
     ".match { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-top: 1px solid rgba(128,128,128,.16); }",
@@ -69,11 +69,36 @@
   ].join("\n");
 
   var PAGES = [
-    { id: "students", label: "Leerlingen", icon: "🪙", color: "linear-gradient(135deg,#8b5cf6,#d946ef)" },
-    { id: "matches", label: "Wedstrijden", icon: "⚽", color: "linear-gradient(135deg,#10b981,#14b8a6)" },
-    { id: "notify", label: "Meldingen", icon: "🔔", color: "linear-gradient(135deg,#f59e0b,#eab308)" },
-    { id: "info", label: "Info", icon: "⚙", color: "linear-gradient(135deg,#6366f1,#3b82f6)" },
+    { id: "students", label: "Leerlingen", icon: "coin" },
+    { id: "matches", label: "Wedstrijden", icon: "calendar" },
+    { id: "notify", label: "Meldingen", icon: "bell" },
+    { id: "info", label: "Info", icon: "info" },
   ];
+
+  /* Line icons (24 px grid, 1.8 px round stroke, drawn in the text colour) so no window depends on the emoji font of the visitor's system. */
+  var ICON_PATHS = {
+    x: "M6.5 6.5l11 11M17.5 6.5l-11 11",
+    check: "M5 12.5l4.5 4.5L19 7.5",
+    refresh: "M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4",
+    play: "M8.5 5.5v13l10-6.5z",
+    thumb: "M8 10.5V20H4.5v-9.5zM8 10.5l3.6-6.4a1.7 1.7 0 0 1 3.1 1.3L14 9.5h5a1.8 1.8 0 0 1 1.8 2.1l-1.2 6.2A2.4 2.4 0 0 1 17.2 20H8",
+    trophy: "M8 4.5h8V10a4 4 0 0 1-8 0zM8 6.5H5.2c0 2.2 1 3.6 3 4M16 6.5h2.8c0 2.2-1 3.6-3 4M12 14v3.5M8.5 20h7M9.5 17.5h5",
+    chat: "M5 5.5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4.5 3.5v-3.5H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z",
+    bell: "M6.5 16.5v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14zM10 20.5a2 2 0 0 0 4 0",
+    coin: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM14.6 9.4c-.5-.8-1.5-1.2-2.6-1.2-1.5 0-2.6.8-2.6 2 0 2.8 5.4 1.4 5.4 4.1 0 1.2-1.2 2-2.8 2-1.2 0-2.2-.5-2.7-1.3M12 6.5v1.7M12 15.8v1.7",
+    calendar: "M5 6.5h14v13H5zM5 10.5h14M8.5 4v4M15.5 4v4",
+    info: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 11v5M12 8h.01"
+  };
+  function icon(name, size) {
+    var NS = "http://www.w3.org/2000/svg", s = document.createElementNS(NS, "svg"), p = document.createElementNS(NS, "path");
+    s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("width", size || 18); s.setAttribute("height", size || 18); s.setAttribute("aria-hidden", "true");
+    s.setAttribute("fill", name === "play" ? "currentColor" : "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "1.8");
+    s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round"); s.style.flex = "none";
+    p.setAttribute("d", ICON_PATHS[name === "thumbDown" ? "thumb" : name] || "");
+    if (name === "thumbDown") p.setAttribute("transform", "rotate(180 12 12)");
+    s.appendChild(p);
+    return s;
+  }
 
   function el(tag, cls, text) {
     var n = document.createElement(tag);
@@ -114,7 +139,7 @@
     var main = el("div", "main");
     var top = el("div", "top");
     var title = el("h1", "", "");
-    var closeBtn = el("button", "x", "✕");
+    var closeBtn = el("button", "x"); closeBtn.appendChild(icon("x", 18)); closeBtn.setAttribute("aria-label", "Sluiten");
     closeBtn.title = "Sluiten";
     var statusEl = el("div", "status");
     var body = el("div", "body");
@@ -153,7 +178,7 @@
     var navBtns = {};
     PAGES.forEach(function (p) {
       var b = el("button", "nav"); b.type = "button";
-      var ico = el("span", "ico", p.icon); ico.style.background = p.color;
+      var ico = el("span", "ico"); ico.appendChild(icon(p.icon, 18));
       b.appendChild(ico); b.appendChild(el("span", "lbl", p.label));
       b.addEventListener("click", function () { go(p.id); });
       navBtns[p.id] = b; side.appendChild(b);
@@ -189,6 +214,14 @@
       ({ students: pageStudents, matches: pageMatches, notify: pageNotify, info: pageInfo })[page]();
     }
 
+    /** A big number as readable text (1,5 miljoen), or an infinity sign for an unlimited balance. */
+    function shown(n, unlimited) {
+      n = Number(n) || 0;
+      if (unlimited) return "∞";
+      if (n >= 1e12) return n.toExponential(1).replace("e+", " × 10^");
+      return n.toLocaleString("nl-BE");
+    }
+
     function numberBox(value, max) {
       var i = el("input"); i.type = "number"; i.min = "0"; i.step = "1"; i.value = String(value);
       if (max !== undefined) i.max = String(max);
@@ -200,7 +233,7 @@
       if (!data.loaded) { body.appendChild(el("p", "hint", "Druk op Laden om de klas op te halen.")); return; }
       var filter = el("input"); filter.type = "search"; filter.placeholder = "Zoek een leerling...";
       var row = el("div", "row"); row.appendChild(filter);
-      row.appendChild(el("span", "hint", "Typ een nieuw aantal munten en druk op Enter, klik weg of druk op Opslaan."));
+      row.appendChild(el("span", "hint", "Typ een nieuw aantal munten (zonder bovengrens, tot 1 biljard) en druk op Enter, of gebruik ∞ voor oneindig."));
       body.appendChild(row);
       var panel = el("div", "panel"); panel.style.marginTop = "12px";
       var table = el("table"), head = el("tr");
@@ -210,21 +243,26 @@
       sortedIds().forEach(function (id) {
         var m = data.members[id] || {};
         var tr = el("tr");
-        var coinsCell = el("td", "", "..."), peakCell = el("td", "", "..."), farmCell = el("td", "", "..."), act = el("td");
+        var coinsCell = el("td", "", "..."), peakCell = el("td", "", "..."), farmCell = el("td", "", "..."), act = el("td"), actBox = el("div"); actBox.style.cssText = "display:flex;gap:6px;align-items:center"; act.appendChild(actBox);
         tr.appendChild(el("td", "", m.displayName || "Speler")); tr.appendChild(el("td", "mut", id));
         tr.appendChild(coinsCell); tr.appendChild(peakCell); tr.appendChild(farmCell);
-        tr.appendChild(el("td", "mut", m.lastUpdated ? new Date(m.lastUpdated).toLocaleString("nl-BE") : "-")); tr.appendChild(act);
+        tr.appendChild(el("td", "mut", m.lastUpdated ? new Date(m.lastUpdated).toLocaleDateString("nl-BE") : "-")); tr.appendChild(act);
         table.appendChild(tr); rows.push([tr, String(m.displayName || "").toLowerCase() + " " + id.toLowerCase()]);
         ask({ type: "ssc:stateGet", kind: "economy", userId: id }).then(function (r) {
           var cur = (r && r.ok && r.state) || null;
-          peakCell.textContent = cur ? cur.peak : "-";
+          peakCell.textContent = cur ? shown(cur.peak, cur.unlimited) : "-";
           if (!cur) { coinsCell.textContent = "geen data"; return; }
           coinsCell.textContent = "";
           var input = numberBox(cur.coins || 0);
+          if (cur.unlimited) { input.value = ""; input.placeholder = "∞"; }
           var save = function () { saveCoins(id, input, peakCell, cur); };
           input.addEventListener("change", save);
           coinsCell.appendChild(input);
-          var b = el("button", "btn sm", "Opslaan"); b.type = "button"; b.addEventListener("click", save); act.appendChild(b);
+          var b = el("button", "btn sm", "Opslaan"); b.type = "button"; b.addEventListener("click", save); actBox.appendChild(b);
+          var inf = el("button", "btn sm ghost", cur.unlimited ? "∞ uit" : "∞"); inf.type = "button"; inf.style.whiteSpace = "nowrap";
+          inf.title = cur.unlimited ? "Zet het aantal munten weer op 1000" : "Geef deze leerling oneindig veel munten";
+          inf.addEventListener("click", function () { setUnlimited(id, input, peakCell, cur, inf, !cur.unlimited); });
+          actBox.appendChild(inf);
         });
         ask({ type: "ssc:stateGet", kind: "farm", userId: id }).then(function (r) { var f = r && r.ok && r.state; farmCell.textContent = f ? "level " + f.level : "-"; });
       });
@@ -237,16 +275,35 @@
 
     function saveCoins(id, input, peakCell, cur) {
       var n = Math.floor(Number(input.value));
-      if (input.value === "" || !isFinite(n) || n < 0) { say("Geen geldig getal.", "err"); input.value = String(cur.coins || 0); return; }
-      if (n === (cur.coins || 0) || input._busy) return;
+      if (input.value === "" && cur.unlimited) return;
+      if (input.value === "" || !isFinite(n) || n < 0 || n > 1e15) { say("Geen geldig getal (0 tot 1.000.000.000.000.000, of gebruik de knop ∞).", "err"); input.value = cur.unlimited ? "" : String(cur.coins || 0); return; }
+      if ((n === (cur.coins || 0) && !cur.unlimited) || input._busy) return;
       input._busy = true;
       var now = Date.now();
-      var next = Object.assign({}, cur, { coins: n, peak: Math.max(Number(cur.peak) || 0, n), updatedAt: now, adminSetAt: now });
+      var next = Object.assign({}, cur, { coins: n, peak: Math.max(Number(cur.peak) || 0, n), updatedAt: now, adminSetAt: now, unlimited: 0 });
       say("Opslaan...");
-      ask({ type: "ssc:stateSave", kind: "economy", userId: id, state: next }).then(function (r) {
+      ask({ type: "ssc:stateSave", kind: "economy", userId: id, state: next, keepOwner: true }).then(function (r) {
         input._busy = false;
-        if (r && r.ok) { cur.coins = n; cur.peak = next.peak; cur.adminSetAt = now; peakCell.textContent = next.peak; say("Opgeslagen: " + memberName(id) + " heeft nu " + n + " munten.", "ok"); }
-        else { input.value = String(cur.coins || 0); say(why(r), "err"); }
+        if (r && r.ok) { cur.coins = n; cur.peak = next.peak; cur.adminSetAt = now; cur.unlimited = 0; peakCell.textContent = shown(next.peak, 0); say("Opgeslagen: " + memberName(id) + " heeft nu " + n + " munten.", "ok"); }
+        else { input.value = cur.unlimited ? "" : String(cur.coins || 0); say(why(r), "err"); }
+      });
+    }
+
+    /** Oneindig veel munten aan of uit voor een leerling (de leerling ziet "∞" en geeft niets meer uit). */
+    function setUnlimited(id, input, peakCell, cur, button, on) {
+      if (input._busy) return;
+      input._busy = true;
+      var now = Date.now();
+      var next = Object.assign({}, cur, on ? { coins: 1e15, peak: 1e15, unlimited: 1 } : { coins: 1000, unlimited: 0 }, { updatedAt: now, adminSetAt: now });
+      say("Opslaan...");
+      ask({ type: "ssc:stateSave", kind: "economy", userId: id, state: next, keepOwner: true }).then(function (r) {
+        input._busy = false;
+        if (r && r.ok) {
+          cur.coins = next.coins; cur.peak = next.peak; cur.unlimited = next.unlimited; cur.adminSetAt = now; peakCell.textContent = shown(next.peak, next.unlimited);
+          input.value = on ? "" : String(next.coins); input.placeholder = on ? "∞" : "";
+          button.textContent = on ? "∞ uit" : "∞";
+          say(memberName(id) + (on ? " heeft nu oneindig veel munten." : " heeft weer 1000 munten."), "ok");
+        } else say(why(r), "err");
       });
     }
 
@@ -386,7 +443,7 @@
           var det = el("details"); det.style.marginTop = "6px";
           det.appendChild(el("summary", "", "Ontvangen: " + got + (it.toAll ? " (van " + sortedIds().length + " in de klas + anderen)" : " van " + who.length)));
           who.forEach(function (x) {
-            var li = el("div", "hint", (seen[x] ? "✓ " : "• ") + memberName(x) + (seen[x] ? " — ontvangen " + new Date(seen[x]).toLocaleString("nl-BE") : " — nog niet ontvangen"));
+            var li = el("div", "hint", memberName(x) + (seen[x] ? " — ontvangen " + new Date(seen[x]).toLocaleString("nl-BE") : " — nog niet ontvangen"));
             if (seen[x]) li.style.opacity = "1";
             det.appendChild(li);
           });
@@ -426,6 +483,22 @@
         "Druk op Laden: aanpassingen worden nu opgeslagen."].forEach(function (s) { ol.appendChild(el("li", "", s)); });
       body.appendChild(ol);
       body.appendChild(el("p", "hint", "Deze knop en dit bord zijn alleen de interface. Of een aanpassing of melding doorgaat, beslist de database."));
+
+      body.appendChild(el("h2", "", "Leerling kan geen munten meer opslaan?"));
+      body.appendChild(el("p", "", "Het saldo van een leerling hoort bij de browser waarmee die voor het eerst opsloeg. Wisselt de leerling van browser of installeert de extensie opnieuw, dan kan de nieuwe browser het saldo niet meer wijzigen. Typ hier het Id van de leerling (staat in de tabel bij Leerlingen) en druk op Vrijgeven: de eerstvolgende browser die opslaat, wordt dan weer de eigenaar. De munten blijven gelijk."));
+      var row = el("div", "row"), idIn = el("input"); idIn.type = "text"; idIn.placeholder = "Id, bijvoorbeeld 4005_14660_0";
+      var go = el("button", "btn", "Vrijgeven"); go.type = "button";
+      go.addEventListener("click", function () {
+        var id = idIn.value.trim();
+        if (!id) { say("Typ eerst een Id.", "err"); return; }
+        ask({ type: "ssc:stateGet", kind: "economy", userId: id }).then(function (r) {
+          if (!r || !r.ok || !r.state) { say("Geen munten gevonden voor dat Id.", "err"); return; }
+          return ask({ type: "ssc:stateSave", kind: "economy", userId: id, state: Object.assign({}, r.state, { authUid: "" }), keepOwner: true }).then(function (r2) {
+            if (r2 && r2.ok) say("Vrijgegeven: de volgende browser van " + id + " die opslaat, wordt de eigenaar.", "ok"); else say(why(r2), "err");
+          });
+        });
+      });
+      row.appendChild(idIn); row.appendChild(go); body.appendChild(row);
     }
 
     render();

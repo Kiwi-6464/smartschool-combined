@@ -9,6 +9,12 @@
   const ac = new AbortController(), sig = { signal: ac.signal }, ivs = []; let dead = false;
   const every = (fn, ms) => ivs.push(setInterval(fn, ms));
   const now = () => Date.now();
+  // UI icons: one set of line icons instead of text glyphs/emoji (those look different on every system)
+  const ICON = { x: "M6.5 6.5l11 11M17.5 6.5l-11 11", check: "M5 12.5l4.5 4.5L19 7.5", swap: "M4.5 8h14M15 4.5L18.5 8 15 11.5M19.5 16h-14M9 12.5L5.5 16 9 19.5",
+    turn: "M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4", trash: "M5 7h14M9.5 7V4.5h5V7M7 7l.8 12.5h8.4L17 7M10.5 11v5M13.5 11v5", up: "M12 19V5.5M6 11.5l6-6 6 6",
+    home: "M4 11l8-6.5 8 6.5M6 9.5V19h12V9.5M10 19v-5h4v5", note: "M9 17.5V6l10-2v11.5M9 17.5a2.5 2.5 0 1 1-2.5-2.5 2.5 2.5 0 0 1 2.5 2.5zM19 15.5a2.5 2.5 0 1 1-2.5-2.5 2.5 2.5 0 0 1 2.5 2.5z",
+    star: "M12 4l2.4 5 5.4.7-4 3.8 1 5.4L12 16.2 7.2 18.9l1-5.4-4-3.8 5.4-.7z" };
+  const ico = (n, fill) => '<svg viewBox="0 0 24 24" aria-hidden="true" fill="' + (fill ? "currentColor" : "none") + '" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="' + ICON[n] + '"/></svg>';
   const SICKLE = '<svg viewBox="0 0 48 48"><path d="M9 41l11-11" stroke="#8a4b1c" stroke-width="7" stroke-linecap="round"/><path d="M18 31C7 14 22 2 41 8 27 9 19 18 25 28z" fill="#e6edf3" stroke="#5b6b7a" stroke-width="2.5" stroke-linejoin="round"/></svg>';
   const BASKET = '<svg viewBox="0 0 48 48"><path d="M11 22c0-17 26-17 26 0" fill="none" stroke="#8a4b1c" stroke-width="4"/><path d="M6 21h36l-5 19H11z" fill="#e0a252" stroke="#8a4b1c" stroke-width="3" stroke-linejoin="round"/><path d="M13 28h22M12 34h24" stroke="#8a4b1c" stroke-width="2"/></svg>';
 
@@ -20,10 +26,10 @@
     '<div class="fg-lvl"><div class="fg-star"><b></b></div><div class="fg-xp"><i></i><span></span></div></div>' +
     '<div class="fg-coins"><span class="fg-coin"></span><b></b><button class="fg-plus" title="Arcade (demo)">+</button></div>' +
     '<div class="fg-btns"><button class="fg-btn big" data-a="shop">Winkel</button><button class="fg-btn big alt" data-a="orders">Bestellingen</button>' +
-    '<button class="fg-btn round" data-a="help" title="Gids: wat doet wat?">?</button><button class="fg-btn round" data-a="home" title="Naar de boerderij">⌂</button><button class="fg-btn round" data-a="mute" title="Geluid">♪</button></div>' +
-    '<div class="fg-place"><span></span><button class="fg-btn round no" data-p="cancel">✕</button><button class="fg-btn round" data-p="flip">⇄</button><button class="fg-btn round" data-p="rot" title="Draaien">⟳</button><button class="fg-btn round no" data-p="bin">🗑</button><button class="fg-btn round ok" data-p="ok">✓</button></div>' +
+    '<button class="fg-btn round" data-a="help" title="Gids: wat doet wat?">?</button><button class="fg-btn round" data-a="home" title="Naar de boerderij" aria-label="Naar de boerderij">' + ico("home") + '</button><button class="fg-btn round" data-a="mute" title="Geluid" aria-label="Geluid">' + ico("note") + '</button></div>' +
+    '<div class="fg-place"><span></span><button class="fg-btn round no" data-p="cancel" title="Annuleren" aria-label="Annuleren">' + ico("x") + '</button><button class="fg-btn round" data-p="flip" title="Spiegelen" aria-label="Spiegelen">' + ico("swap") + '</button><button class="fg-btn round" data-p="rot" title="Draaien" aria-label="Draaien">' + ico("turn") + '</button><button class="fg-btn round no" data-p="bin" title="Weghalen" aria-label="Weghalen">' + ico("trash") + '</button><button class="fg-btn round ok" data-p="ok" title="Klaar" aria-label="Klaar">' + ico("check") + '</button></div>' +
     '<div class="fg-quest"><span></span><button>Overslaan</button></div><div class="fg-pop"></div><div class="fg-drag"></div><div class="fg-toast"></div>' +
-    '<div class="fg-modal"><div class="fg-panel"><header><h2></h2><button class="fg-x">✕</button></header><div class="fg-body"></div></div></div>' +
+    '<div class="fg-modal"><div class="fg-panel"><header><h2></h2><button class="fg-x" aria-label="Sluiten">' + ico("x") + '</button></header><div class="fg-body"></div></div></div>' +
     '<div class="fg-load">Boerderij laden…</div>';
   const $ = (s) => root.querySelector(s);
   const cv = $(".fg-cv"), ctx = cv.getContext("2d"), pop = $(".fg-pop"), dragEl = $(".fg-drag"), modal = $(".fg-modal"), body = $(".fg-body"), placeBar = $(".fg-place");
@@ -246,6 +252,24 @@
     for (let i = 0; i < t.w; i++) for (let j = 0; j < t.d; j++) { const x = px + i, y = py + j; if (!inMap(x, y) || !owned[pidOf(x, y)]) return false; const id = occ[x + y * N]; if (id && id !== selfId) return false; }
     return true;
   }
+  /** Where a pen of type nt can grow to: the bigger footprint is tried around the old one (centred first), roads in the way are removed, buildings, fields and decorations are not. */
+  function upgradeSpot(o, nt) {
+    const t = ty(o), dw = nt.w - t.w, dd = nt.d - t.d, tries = [];
+    for (let dx = -dw; dx <= 0; dx++) for (let dy = -dd; dy <= 0; dy++) tries.push([dx, dy, Math.abs(dx + dw / 2) + Math.abs(dy + dd / 2)]);
+    tries.sort((a, b) => a[2] - b[2]);
+    for (const [dx, dy] of tries) {
+      const px = o.x + dx, py = o.y + dy, clear = [];
+      let ok = true;
+      for (let i = 0; i < nt.w && ok; i++) for (let j = 0; j < nt.d && ok; j++) {
+        const x = px + i, y = py + j;
+        if (!inMap(x, y) || !owned[pidOf(x, y)]) { ok = false; break; }
+        const id = occ[x + y * N];
+        if (id && id !== o.id) { const q = byId.get(id); if (q && T[q.t].kind === "path") clear.push(q); else ok = false; }
+      }
+      if (ok) return { px, py, clear };
+    }
+    return null;
+  }
   function validP() { return fits(ty(P), P.x, P.y, P.o && P.o.id); }
 
   let lastT = 0, sec = 0;
@@ -343,7 +367,7 @@
   // ---------- popups above objects (tools you drag, like the sickle)
   function closePop() { pop.classList.remove("on", "ghost"); pop._at = null; pop._live = null; pop.innerHTML = ""; }
   function openPop(o, html, live, cap) {
-    const c = center(o), p = w2p(c[0], c[1]); pop._at = [p[0], p[1] - (T[o.t].kind === "field" ? 44 : 120)]; pop.innerHTML = '<button class="fg-popx" title="Sluiten">✕</button>' + (cap ? '<div class="fg-cap">' + cap + "</div>" : "") + html; pop.querySelector(".fg-popx").onclick = closePop; pop.classList.remove("ghost"); pop.classList.add("on"); pop._live = live || null;
+    const c = center(o), p = w2p(c[0], c[1]); pop._at = [p[0], p[1] - (T[o.t].kind === "field" ? 44 : 120)]; pop.innerHTML = '<button class="fg-popx" title="Sluiten" aria-label="Sluiten">' + ico("x") + '</button>' + (cap ? '<div class="fg-cap">' + cap + "</div>" : "") + html; pop.querySelector(".fg-popx").onclick = closePop; pop.classList.remove("ghost"); pop.classList.add("on"); pop._live = live || null;
     pop.querySelectorAll(".fg-tool").forEach((el) => el.addEventListener("pointerdown", (e) => startTool(e, el, o)));
   }
   const tool = (k, inner, sub, extra, lbl) => `<div class="fg-tool" data-k="${k}" ${extra || ""}><div class="fg-ti">${inner}</div>${sub != null ? `<b>${sub}</b>` : ""}${lbl ? `<i>${lbl}</i>` : ""}</div>`;
@@ -352,9 +376,9 @@
     if (tt.kind === "field") {
       if (!o.crop) return openPop(o, Object.keys(D.crops).filter((c) => D.crops[c].lvl <= S.lvl).map((c) => tool("plant", icon(c), have(c) || coin(D.crops[c].seed), `data-c="${c}"`, IT[c].n + " · " + fmt(D.crops[c].t))).join(""), null, "Kies een gewas en sleep het over je lege akkers");
       if (ripe(o)) return openPop(o, tool("sickle", SICKLE, null, "", "Sikkel"), null, "Rijp! Sleep de sikkel over je akkers");
-      const live = () => { if (ripe(o)) return closePop(); const left = (D.crops[o.crop].t * 1000 - (now() - o.at)) / 1000; pop.querySelector("span").textContent = IT[o.crop].n + " groeit · nog " + fmt(left); pop.querySelector("button").innerHTML = "Nu klaar " + coin(D.skipCost(left)); };
+      const live = () => { if (ripe(o)) return closePop(); const left = (D.crops[o.crop].t * 1000 - (now() - o.at)) / 1000; pop.querySelector("span").textContent = IT[o.crop].n + " groeit · nog " + fmt(left); pop.querySelector(".fg-btn").innerHTML = "Nu klaar " + coin(D.skipCost(left)); };
       openPop(o, '<div class="fg-info"><span></span><button class="fg-btn sm"></button></div>', live); live();
-      pop.querySelector("button").onclick = () => { const left = (D.crops[o.crop].t * 1000 - (now() - o.at)) / 1000; if (left > 0 && pay(D.skipCost(left))) { o.at = 0; o._pop = performance.now(); touch(); closePop(); } };
+      pop.querySelector(".fg-btn").onclick = () => { const left = (D.crops[o.crop].t * 1000 - (now() - o.at)) / 1000; if (left > 0 && pay(D.skipCost(left))) { o.at = 0; o._pop = performance.now(); touch(); closePop(); } };
       return;
     }
     if (tt.kind === "pen") {
@@ -364,12 +388,15 @@
         if (ready) h += tool("collect", BASKET, ready, "", "Verzamel"); if (hungry) h += tool("feed", icon(pn.feed), have(pn.feed), "", "Voer");
         h += `<div class="fg-info"><span>${o.animals.length}/${pn.cap} · ${eat.length ? "klaar over " + fmt((Math.min(...eat.map((a) => a.end)) - now()) / 1000) : hungry ? "honger!" : ready ? "klaar!" : "leeg"}</span>`;
         if (o.animals.length < pn.cap) h += `<button class="fg-btn sm" data-buy>+ ${pn.an} ${coin(pn.price)}</button>`;
-        if (tt.next) h += `<button class="fg-btn sm" data-up>⬆ ${T[tt.next].n} (${T[tt.next].pen.cap}) ${coin(tt.upCost)}</button>`;
+        if (tt.next) h += `<button class="fg-btn sm" data-up>${ico("up")}${T[tt.next].n} (${T[tt.next].pen.cap}) ${coin(tt.upCost)}</button>`;
         openPop(o, h + "</div>", () => { const s = pop.querySelector("span"); if (s && eat.length) { if (eat.some((a) => a.s !== 1)) render(); else s.textContent = `${o.animals.length}/${pn.cap} · klaar over ${fmt((Math.min(...eat.map((a) => a.end)) - now()) / 1000)}`; } });
         const b = pop.querySelector("[data-buy]"); if (b) b.onclick = () => { if (pay(pn.price)) { o.animals.push({ s: 0 }); o._pop = performance.now(); touch(); render(); } };
         const up = pop.querySelector("[data-up]"); if (up) up.onclick = () => {
-          if (!fits(ty({ t: tt.next, r: o.r }), o.x, o.y, o.id)) return warn("Geen ruimte om uit te breiden: maak de tegels rond het hok vrij of verplaats het.");
+          const spot = upgradeSpot(o, ty({ t: tt.next, r: o.r }));
+          if (!spot) return warn("Geen ruimte om uit te breiden: er staat een gebouw, akker of versiering in de weg. Wegen worden vanzelf weggehaald.");
           if (!pay(tt.upCost)) return;
+          if (spot.clear.length) S.objs = S.objs.filter((q) => spot.clear.indexOf(q) === -1);
+          o.x = spot.px; o.y = spot.py;
           o.t = tt.next; o._pop = performance.now(); rebuild(); touch(); sfx(520, 0.08); clickObj(o);
         };
       };
@@ -519,7 +546,7 @@
     tickOrders(); tut("orders");
     openPanel("Bestellingen", () => '<p class="fg-hint">Lever bestellingen voor XP en nieuwe levels. Munten verdien je in de Arcade.</p><div class="fg-orders">' + S.orders.map((o, i) => o.wait
       ? `<div class="fg-order wait">Nieuwe bestelling over ${fmt((o.wait - now()) / 1000)}</div>`
-      : `<div class="fg-order"><b>${escHtml(o.who)}</b><div>${needs(o.need)}</div><span class="fg-xpr">★ ${o.xp} XP</span><button class="fg-btn sm no" data-act="bin" data-i="${i}">✕</button><button class="fg-btn sm" data-act="go" data-i="${i}" ${canMake(o.need) ? "" : "disabled"}>Lever</button></div>`).join("") + "</div>", {
+      : `<div class="fg-order"><b>${escHtml(o.who)}</b><div>${needs(o.need)}</div><span class="fg-xpr">${ico("star", 1)}${o.xp} XP</span><button class="fg-btn sm no" data-act="bin" data-i="${i}" title="Overslaan" aria-label="Order overslaan">${ico("x")}</button><button class="fg-btn sm" data-act="go" data-i="${i}" ${canMake(o.need) ? "" : "disabled"}>Lever</button></div>`).join("") + "</div>", {
       bin(d) { S.orders[d.i] = { wait: now() + 30000 }; touch(); },
       go(d) { const o = S.orders[d.i]; if (!canMake(o.need)) return; for (const k in o.need) S.inv[k] -= o.need[k]; S.orders[d.i] = { wait: now() + 15000 }; const b = S.objs.find((x) => x.t === "board"); if (b) { b._cart = performance.now(); float(b, "+" + o.xp + " XP"); } sfx(700, 0.2); addXp(o.xp); },
     });

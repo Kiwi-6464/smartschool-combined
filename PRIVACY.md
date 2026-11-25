@@ -2,7 +2,7 @@
 
 Last updated: 2026-11-19. DRAFT written from the extension's source code. This is not legal advice; have it checked before you rely on it.
 
-Smartschool Combined ("the extension") is an unofficial browser extension for Smartschool pages. It is not affiliated with or endorsed by Smartschool. Publisher: Iwert De Dijn. Contact: [CONTACT_EMAIL]
+Smartschool Combined ("the extension") is an unofficial browser extension for Smartschool pages. It is not affiliated with or endorsed by Smartschool. Publisher: Iwert De Dijn. Contact: smartschool.combined@outlook.com
 
 ## Short version
 
@@ -25,7 +25,7 @@ Stored with `chrome.storage.local` on your device only (see `settings.js`, `hub.
 | Calculator access and welcome flags | `sscCalculatorAccess`, `sscWelcomeSeen` | Remember a choice |
 | Farm game state | farm game keys | Your farm |
 | Cube Dash progress (best percentage, cleared levels) and the optional poker server address | `sscGeometry`, `sscPokerServer` | Remember your progress and a server address you typed yourself |
-| Which owner messages you already saw | `sscAnnounce_{userId}` (a start time, the last check and the last message seen) | Show each message once |
+| Which owner messages you already saw | `sscAnnounce_{userId}` (the ids of the messages you closed, the ones on screen in another tab, and the time of the last check) | Show each message once |
 
 The extension reads your grades and agenda from the Smartschool page you are already logged in on, using that page's own requests to `/results/api/` and `/planner/api/`. It never sees or stores your Smartschool password.
 
@@ -35,10 +35,11 @@ The extension reads your grades and agenda from the Smartschool page you are alr
    - **League** (`leagues/{class}/members/{userId}`): your Smartschool user id, display name (max 40 characters), class name, your encoded team (card subject and rating derived from your grades, max 8000 characters), a timestamp and the anonymous Firebase id. Classmates in the same league can see this. Join only if you want that.
    - **League matches** (`leagues/{class}/matches/{week}`): weekly match results between teams.
    - **Calculator programs** (`leagues/{class}/calculatorPrograms`): files shared by the person who hosts them.
-   - **Coins** (`economies/{userId}`): coin balance, peak and a few counters.
+   - **Forum** (`forum/levels`, `forum/themes`, `forum/themeImages`, `forum/votes`): used only by class 5D-TWE (the extension checks your class; the database itself cannot). A level or theme you upload holds a title, your Smartschool user id, your display name (max 40 characters), a time and your anonymous Firebase id; a theme also holds five colours and, if you add one, a small shrunk JPEG wallpaper. Your votes are stored under your anonymous Firebase id. Any signed-in user of the extension can read the forum. The owner approves themes before others see them and can delete any post; you can delete your own.
+   - **Coins** (`economies/{userId}`): coin balance, peak, a few counters and the anonymous Firebase id of the browser that owns the balance (only that browser, or the owner as admin, can change it).
    - **Farm** (`farms/{userId}`): your farm data (one text string, max 60 000 characters) and level.
-   - **Pets and plants** (`pets`, `pets2`, `plants`): small records for the pet and plant features.
-   - **Messages from the owner** (`announcements/{id}`): a title, a text, a time and either "everyone" or a list of Smartschool user ids. The extension asks for these every few minutes while a Smartschool page is open, with your user id, and shows a popup for messages meant for you. Only the owner of the extension (an admin account in the database) can create or withdraw messages. When a message reaches your extension it writes the time it arrived under `announcements/{id}/seen/{userId}`, so the owner can see who received it. Any signed-in user could technically write such a receipt, so it is a convenience, not proof.
+   - **Pets, plants and farm** (`pets`, `pets2`, `plants`, `farms`): small records for the pet, plant and farm features, now also holding the anonymous Firebase id of the browser that owns the record (only that browser can change it; a record that has not been updated for 30 days can be claimed by another browser, for example after a reinstall).
+   - **Messages from the owner** (`announcements/{id}`): a title, a text, a time and either "everyone" or a list of Smartschool user ids. The extension asks for these about every 20 seconds while a Smartschool tab is visible (and right away when you return to the tab), with your user id, and shows a popup for messages meant for you, including ones from the last 14 days you have not closed yet. Only the owner of the extension (an admin account in the database) can create or withdraw messages. When a message reaches your extension it writes the time it arrived under `announcementSeen/{id}/{userId}` (written once, only the owner can read these), so the owner can see who received it. Any signed-in user could technically write such a receipt, so it is a convenience, not proof.
 2. **Open-Meteo** (`geocoding-api.open-meteo.com`, `api.open-meteo.com`): only when you use the weather widget. The city you typed is sent to look up its coordinates and the weather. Nothing else is sent.
 3. **Links and wallpapers you choose yourself.** If you paste a wallpaper link, your browser loads it from that address.
 
@@ -49,15 +50,15 @@ The owner of the extension has an admin board that can read the coins, farm leve
 ## Legal basis, retention and your rights
 
 - The extension runs because you installed it and use its features. League data is stored because you chose to join.
-- Data is kept until you remove it. It is not deleted automatically. [TO VERIFY: confirm whether any clean-up job exists on the Firebase project.]
+- Data is kept until you remove it. It is not deleted automatically.
 - To delete local data: remove the extension, or clear its storage in your browser.
-- To delete your online data (league member, coins, farm): email [CONTACT_EMAIL] with your display name and class. [TO VERIFY: add an in-extension delete button if you want to offer instant deletion.]
-- You can ask what is stored about you and ask for correction or deletion (GDPR, EU/Belgium). Contact: [CONTACT_EMAIL]. You can also complain to the Belgian Data Protection Authority.
+- To delete your online data (league member, coins, farm): email smartschool.combined@outlook.com with your display name and class.
+- You can ask what is stored about you and ask for correction or deletion (GDPR, EU/Belgium). Contact: smartschool.combined@outlook.com. You can also complain to the Belgian Data Protection Authority.
 - Children: the extension is used by students. Ask your school or parents if you are unsure whether to join the league.
 
 ## Security
 
-Transfers use HTTPS. Database rules (`database.rules.json`) require an anonymous sign-in and let only the same anonymous account change a league member. [TO VERIFY: the `economies`, `farms`, `pets` and `plants` nodes accept writes from any signed-in user; see PLAN-4.11.md item 7.]
+Transfers use HTTPS. Database rules (`database.rules.json`) require an anonymous sign-in and let only the same anonymous account change a league member, a balance or a pet, plant or farm record, and reading the league and these records needs the anonymous sign-in too.
 
 ## Third parties
 

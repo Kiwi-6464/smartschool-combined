@@ -2233,7 +2233,7 @@
   /* ---------- online league: joining (Phase 1) ---------- */
 
   /**
-   * The student's class, as Smartschool names it ("5D-TWE"): every grade
+   * The student's class, as Smartschool names it ("6A-TWE"): every grade
    * carries period.class.name (settings.js keeps it as `klas`). The most
    * frequent one wins, so a stray grade from another class cannot move you.
    */

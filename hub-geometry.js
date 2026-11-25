@@ -2,7 +2,7 @@
  * Smartschool Combined — "Cube Dash": a rhythm-platformer in the style of Geometry Dash, drawn on a canvas.
  * Original code, levels and art (no assets from the real game). Lazy module "arcade2" (lazy.js).
  *
- *   window.sscHubGames.geometry(stage, side, api)    same contract as Mines / Plinko (see hub-games.js)
+ *   window.sscHubGames.geometry(stage, side, api)    same contract as Mines / Plinko (see hub-games.js); it fills the whole stage, side stays empty
  *   window.sscHubGames.geometryTest                  the pure engine (levels, step, solver) for tests/geometry.js
  *
  * The simulation is a fixed 120 Hz step that never touches the DOM, so the harness can prove every level is
@@ -23,8 +23,11 @@
   /* ====================================================================== */
 
   var DT = 1 / 120;
-  var SPEED = 10.4, G = 78, V0 = 19.4, CEIL = 9;
-  var PAD_V = 26.5, ORB_V = 18, SHIP_A = 40, SHIP_V = 9.2, BALL_G = 64, VMAX = 34;
+  /* Constants from the original game's physics, converted to blocks (1 block = 30 units, 60 ticks/s): 1x speed 10.386 blocks/s,
+     gravity 0.958 u/tick^2 = 115 blocks/s^2, cube jump 11.18 u/tick = 22.36 blocks/s (a 2.17 block high jump that lasts 0.39 s),
+     yellow pad 16 u/tick, yellow orb = a normal jump, terminal fall speed 15 u/tick. */
+  var SPEED = 10.386, G = 115, V0 = 22.36, CEIL = 9;
+  var PAD_V = 32, ORB_V = 22.36, SHIP_A = 40, SHIP_V = 9.2, BALL_G = 64, VMAX = 30;
   var STEP_TOL = 0.2;
 
   /** Level builder: a cursor walks to the right and drops obstacles. */
@@ -51,6 +54,8 @@
     pad: function (y) { this.o.push({ t: "pad", x: this.x, y: y || 0 }); this.x += 1; return this; },
     orb: function (y) { this.o.push({ t: "orb", x: this.x, y: y }); this.x += 1; return this; },
     portal: function (kind) { this.portals.push({ t: "portal", x: this.x, k: kind }); this.x += 1; return this; },
+    /** a colour trigger: from here the background and ground fade to palette i (looks only, the physics never see it) */
+    color: function (i) { (this.colors = this.colors || []).push({ x: this.x, i: i }); return this; },
     /** floor + ceiling blocks that leave a corridor between lo and hi (y values), n blocks long */
     tunnel: function (n, lo, hi) {
       if (lo > 0) this.o.push({ t: "block", x: this.x, y: 0, w: n, h: lo });
@@ -70,28 +75,31 @@
         else if (o.t === "portal") ports.push(o);
         else pads.push(o);
       });
-      return { name: name, pal: pal, speed: speed || SPEED, reward: reward, end: end, objs: objs, blocks: blocks, spikes: spikes, pits: pits, pads: pads, portals: ports };
+      var colors = (this.colors || []).map(function (c) { return { x: c.x, p: PALS[c.i] }; });
+      return { name: name, pal: pal, speed: speed || SPEED, reward: reward, end: end, objs: objs, blocks: blocks, spikes: spikes, pits: pits, pads: pads, portals: ports, colors: colors };
     },
   };
 
   function buildLevels() {
     var L = [];
 
-    // 1 — first steps: cube only
+    // 1 — first steps: a gentle tutorial. Single and double spikes with long runs between them, one-block steps, a short pit and one pad.
+    // The test (tests/geometry.js) demands that it is still beatable when the player's timing is off by about 130 ms.
     var b = new Builder();
-    b.gap(6).spike(1).gap(7).spike(1).gap(6).spike(2).gap(7).block(1, 1).gap(6).block(3, 1).gap(5).spike(1).gap(6);
-    b.spike(1).gap(1).spike(1).gap(8).block(1, 1).gap(1).block(1, 2).gap(8).pit(3).gap(7).spike(3).gap(8);
-    b.block(2, 1).gap(2).block(2, 1).gap(2).block(2, 1).gap(7).pad(0).gap(6).spike(2).gap(8).orb(1.6).gap(7).spike(2).gap(6);
-    b.block(4, 1).at(1, { t: "spike", y: 1, up: true }).gap(5).spike(1).gap(6).pit(2).gap(5).spike(1).gap(1).spike(1).gap(7);
-    b.block(1, 1).gap(5).block(1, 1).gap(5).block(1, 1).gap(9);
+    b.gap(10).spike(1).gap(9).spike(1).gap(9).spike(2).gap(9).block(1, 1).gap(9).spike(1).gap(9).block(3, 1).gap(8).spike(2).gap(9);
+    b.pit(2).gap(9).color(5).block(1, 1).gap(1).block(1, 2).gap(9).spike(1).gap(8).pad(0).gap(8).spike(2).gap(9).block(2, 1).gap(8).spike(1).gap(9);
+    b.pit(2).gap(8).spike(1).gap(8).spike(2).gap(9).block(1, 1).gap(8).spike(1).gap(9);
+    b.color(0).block(3, 1).gap(8).spike(2).gap(9).pad(0).gap(8).spike(1).gap(9).pit(2).gap(8).spike(1).gap(1).gap(8).spike(2).gap(9).block(1, 1).gap(1).block(1, 2).gap(9).spike(1).gap(10);
     L.push(b.finish("Eerste stappen", { top: "#2f6df0", bot: "#1d46c4", block: "#ffffff", spike: "#ffffff", glow: "#7fb0ff", ground: "#0a1f6b", line: "#ffffff" }, SPEED, 40));
 
     // 2 — neon rocket: cube, then a ship tunnel
     b = new Builder();
     b.gap(6).spike(2).gap(6).block(1, 1).gap(5).spike(1).gap(1).spike(1).gap(1).spike(1).gap(7).pad(0).gap(3).block(2, 3).gap(6);
-    b.pit(3).gap(6).spike(2).gap(1).block(1, 1).gap(7).orb(1.8).gap(2).orb(2.4).gap(7).spike(1).gap(7).portal("ship").gap(5);
+    b.pit(3).gap(6).spike(2).gap(1).block(1, 1).gap(7).orb(1.8).gap(2).orb(2.4).gap(7).spike(1).gap(7).color(2).portal("ship").gap(5);
     b.tunnel(7, 1.5, 6.5).tunnel(5, 3, 8).tunnel(6, 0.5, 5).tunnel(6, 2.5, 7.5).tunnel(5, 1, 6).tunnel(7, 3.5, 8.5).tunnel(6, 1.5, 6.5);
-    b.gap(3).portal("cube").gap(6).spike(2).gap(6).block(1, 1).gap(1).block(1, 2).gap(6).spike(1).gap(5).spike(1).gap(6).pad(0).gap(6).spike(3).gap(8);
+    b.gap(3).color(1).portal("cube").gap(6).spike(2).gap(6).block(1, 1).gap(1).block(1, 2).gap(6).spike(1).gap(5).spike(1).gap(6).pad(0).gap(6).spike(3).gap(8);
+    b.portal("ship").gap(5).tunnel(6, 1, 6).tunnel(5, 2.5, 7.5).tunnel(6, 0.5, 5.5).tunnel(5, 3, 8).tunnel(6, 1.5, 6.5).gap(3).portal("cube").gap(7);
+    b.spike(1).gap(1).spike(1).gap(6).block(2, 1).gap(2).block(2, 2).gap(6).orb(1.8).gap(2).orb(2.4).gap(7).spike(2).gap(8);
     L.push(b.finish("Raketstart", { top: "#27b04a", bot: "#127a32", block: "#ffffff", spike: "#ffffff", glow: "#8be8a2", ground: "#073016", line: "#ffffff" }, SPEED, 80));
 
     // 3 — gravity: flips, ball, faster
@@ -99,11 +107,172 @@
     b.gap(6).portal("fast").gap(6).spike(1).gap(7).portal("g-").gap(6).spike(1, CEIL - 1, true).gap(7).spike(2, CEIL - 1, true).gap(6).portal("g+").gap(7);
     b.block(1, 1).gap(6).spike(2).gap(6).pad(0).gap(6).portal("ball").gap(4);
     b.tunnel(18, 2, 5.4);
-    b.gap(4).portal("cube").gap(7).spike(1).gap(1).spike(1).gap(7).orb(1.4).gap(3).orb(2.2).gap(7).spike(2).gap(7).portal("ship").gap(5);
+    b.gap(4).color(5).portal("cube").gap(7).spike(1).gap(1).spike(1).gap(7).orb(1.4).gap(3).orb(2.2).gap(7).spike(2).gap(7).portal("ship").gap(5);
     b.tunnel(8, 1, 5).tunnel(6, 3, 7).tunnel(7, 0.5, 4.5).tunnel(7, 2.5, 6.5).tunnel(6, 1, 5);
     b.gap(3).portal("cube").gap(5).portal("g-").gap(6).spike(1, CEIL - 1, true).gap(6).spike(3, CEIL - 1, true).gap(7).portal("g+").gap(6).spike(3).gap(7).pit(3).gap(8);
+    b.portal("fast").gap(6).spike(1).gap(1).spike(1).gap(7).block(1, 1).gap(1).block(1, 2).gap(6).portal("slow").gap(6).spike(2).gap(7).pad(0).gap(6).spike(3).gap(9);
     L.push(b.finish("Zwaartekracht", { top: "#8a3fd0", bot: "#5a1f9c", block: "#ffffff", spike: "#ffffff", glow: "#c9a0ff", ground: "#240c46", line: "#ffffff" }, SPEED, 150));
+    // 4 - "Basisritme": a long classic level with only the cube and the ship (no pads, orbs or gravity portals), about 89 seconds:
+    // single, double and triple spikes, steps of blocks, a ship part with sloping corridors, cube again, a harder ship part and a cube finale.
+    function ramp(bb, n, lo, hi, dir) { for (var i = 0; i < n; i++) bb.tunnel(2, lo + dir * i * 0.5, hi + dir * i * 0.5); }
+    b = new Builder();
+    // cube, part 1: spikes and steps
+    b.gap(9).spike(1).gap(7).spike(1).gap(6).spike(2).gap(7).spike(1).gap(1).spike(1).gap(7).block(1, 1).gap(6).spike(1).gap(1).spike(1).gap(1).spike(1).gap(8);
+    b.block(2, 1).gap(5).block(1, 1).gap(1).block(1, 2).gap(6).spike(2).gap(1).block(1, 1).gap(7).block(3, 1).at(1, { t: "spike", y: 1, up: true }).gap(6).spike(1).gap(7);
+    b.block(1, 1).gap(1).block(1, 2).gap(1).block(1, 3).gap(5).spike(3).gap(8).block(2, 2).gap(6).spike(1).gap(1).spike(1).gap(7).pit(3).gap(7).spike(2).gap(7);
+    b.block(1, 1).gap(5).block(1, 1).gap(5).block(1, 1).gap(5).block(1, 1).gap(8).spike(1).gap(6).spike(1).gap(1).spike(1).gap(8).block(2, 1).gap(3).block(2, 1).gap(3).block(2, 1).gap(7);
+    b.pit(2).gap(7).spike(2).gap(7).block(1, 1).gap(1).block(1, 2).gap(6).spike(1).gap(7).block(4, 1).at(1, { t: "spike", y: 1, up: true }).gap(6).spike(2).gap(8);
+    // ship, part 1: wide corridors that slope up and down
+    b.portal("ship").gap(5);
+    b.tunnel(7, 1.5, 6.5); ramp(b, 5, 1.5, 6.5, 1); b.tunnel(4, 4, 9); ramp(b, 5, 4, 9, -1); b.tunnel(5, 1.5, 6.5);
+    ramp(b, 6, 1.5, 6.5, 1); b.tunnel(5, 4.5, 9); ramp(b, 4, 4.5, 9, -1); b.tunnel(4, 2.5, 7.5); ramp(b, 6, 2.5, 7.5, -1); b.tunnel(5, 0, 5);
+    b.tunnel(6, 0, 5); ramp(b, 7, 0, 5, 1); b.tunnel(5, 3.5, 8.5); b.tunnel(5, 1.5, 6.5); ramp(b, 6, 1.5, 6.5, 1); b.tunnel(6, 4, 9); ramp(b, 6, 4, 9, -1);
+    b.gap(3).portal("cube").gap(7);
+    // cube, part 2
+    b.spike(1).gap(6).spike(2).gap(7).block(1, 1).gap(1).block(1, 2).gap(1).block(1, 3).gap(6).spike(1).gap(1).spike(1).gap(7).block(3, 1).at(1, { t: "spike", y: 1, up: true }).gap(6);
+    b.spike(3).gap(7).block(2, 1).gap(3).block(2, 2).gap(3).block(2, 3).gap(7).spike(1).gap(6).spike(2).gap(7).pit(2).gap(6).block(1, 1).gap(5).block(1, 1).gap(5).block(1, 1).gap(7);
+    b.pit(3).gap(7).spike(3).gap(8).block(1, 1).gap(5).spike(1).gap(1).spike(1).gap(8);
+    // ship, part 2: tighter and faster to read
+    b.portal("ship").gap(5);
+    b.tunnel(6, 2, 7); ramp(b, 5, 2, 7, 1); b.tunnel(4, 4.5, 9); ramp(b, 6, 4.5, 9, -1); b.tunnel(4, 1.5, 6.5); b.tunnel(5, 3.5, 8.5); b.tunnel(5, 1, 6);
+    ramp(b, 7, 1, 6, 1); b.tunnel(4, 4.5, 9); b.tunnel(5, 2, 7); b.tunnel(5, 4, 9); b.tunnel(5, 0.5, 5.5); ramp(b, 6, 0.5, 5.5, 1); ramp(b, 6, 3.5, 8.5, -1);
+    b.tunnel(6, 1.5, 6.5); b.tunnel(6, 1, 6);
+    b.gap(3).portal("cube").gap(7);
+    // cube, finale
+    b.spike(1).gap(6).spike(1).gap(1).spike(1).gap(7).block(2, 1).gap(5).spike(2).gap(7).block(1, 1).gap(1).block(1, 2).gap(1).block(1, 3).gap(6).spike(3).gap(8);
+    b.block(1, 1).gap(5).block(1, 1).gap(5).block(1, 1).gap(7).spike(1).gap(1).spike(1).gap(1).spike(1).gap(1).spike(1).gap(8).pit(2).gap(7).block(3, 1).at(1, { t: "spike", y: 1, up: true }).gap(6);
+    b.spike(2).gap(6).spike(1).gap(6).spike(2).gap(1).block(1, 1).gap(7).spike(3).gap(8).block(2, 2).gap(6).spike(1).gap(1).spike(1).gap(9);
+    L.push(b.finish("Basisritme", { top: "#2c7bf2", bot: "#1648b8", block: "#ffffff", spike: "#ffffff", glow: "#7fb0ff", ground: "#0b2a7a", line: "#ffffff" }, SPEED, 200));
+    // 5 - city at night: every ingredient of the first four, in a new order and with a faster rhythm
+    b = new Builder();
+    b.gap(8).spike(1).gap(5).spike(1).gap(1).spike(1).gap(6).block(1, 1).gap(1).block(1, 2).gap(6).spike(2).gap(6).pad(0).gap(3).block(2, 3).gap(6);
+    b.orb(1.6).gap(2).orb(2.2).gap(6).spike(2).gap(5).block(3, 1).at(1, { t: "spike", y: 1, up: true }).gap(5).pit(3).gap(6).spike(1).gap(6).portal("ship").gap(5);
+    b.tunnel(6, 1.5, 6.5).tunnel(5, 3, 8).tunnel(5, 0.5, 5.5).tunnel(6, 2.5, 7.5).tunnel(5, 4, 9).tunnel(6, 1.5, 6.5);
+    b.gap(3).portal("cube").gap(6).spike(1).gap(1).spike(1).gap(6).block(1, 1).gap(5).block(1, 1).gap(5).block(1, 1).gap(7).color(2).portal("g-").gap(6);
+    b.spike(1, CEIL - 1, true).gap(6).spike(2, CEIL - 1, true).gap(6).color(3).portal("g+").gap(7).spike(3).gap(7).portal("ball").gap(4).tunnel(16, 2, 5.4).gap(4).portal("cube").gap(7);
+    b.spike(2).gap(1).block(1, 1).gap(6).spike(1).gap(5).spike(1).gap(1).spike(1).gap(6).pad(0).gap(6).spike(3).gap(8).block(2, 2).gap(6).pit(2).gap(8);
+    L.push(b.finish("Neonstad", { top: "#e8553a", bot: "#a52a14", block: "#ffffff", spike: "#ffffff", glow: "#ffb199", ground: "#4a1005", line: "#ffffff" }, SPEED, 250));
+
+    // 6 - the hardest one: fast from the start, short gaps, two ship parts around a ball part
+    b = new Builder();
+    b.gap(6).portal("fast").gap(6).spike(1).gap(5).spike(2).gap(5).block(1, 1).gap(1).block(1, 2).gap(1).block(1, 3).gap(5).spike(3).gap(6).pad(0).gap(5).spike(2).gap(6);
+    b.orb(1.4).gap(3).orb(2.2).gap(6).pit(3).gap(5).spike(1).gap(1).spike(1).gap(1).spike(1).gap(6).portal("ship").gap(5);
+    b.tunnel(7, 1, 6).tunnel(5, 3.5, 8.5).tunnel(5, 0.5, 5.5).tunnel(6, 2.5, 7.5).tunnel(5, 4, 9).tunnel(5, 1, 6).tunnel(6, 3, 8).tunnel(6, 1.5, 6.5);
+    b.gap(3).color(3).portal("ball").gap(4).tunnel(14, 2, 5.4).gap(3).color(2).portal("cube").gap(6);
+    b.spike(1).gap(5).spike(1).gap(5).spike(2).gap(5).block(2, 1).gap(2).block(2, 2).gap(6).portal("g-").gap(5).spike(1, CEIL - 1, true).gap(5).spike(3, CEIL - 1, true).gap(6).portal("g+").gap(6);
+    b.spike(2).gap(1).block(1, 1).gap(5).pit(3).gap(6).portal("ship").gap(5);
+    b.tunnel(6, 1.5, 6.5).tunnel(5, 4, 9).tunnel(5, 0.5, 5.5).tunnel(6, 3, 8).tunnel(5, 1, 6).tunnel(6, 2, 7);
+    b.gap(3).portal("cube").gap(6).spike(1).gap(1).spike(1).gap(5).block(1, 1).gap(5).block(1, 1).gap(5).spike(3).gap(6).pad(0).gap(5).spike(2).gap(8);
+    L.push(b.finish("Chaos", { top: "#8a3fd0", bot: "#3a0f6c", block: "#ffffff", spike: "#ffffff", glow: "#c9a0ff", ground: "#1b0836", line: "#ffffff" }, SPEED, 350));
     return L;
+  }
+
+  /* ---------- levels made by students (editor + forum) ----------
+     A level travels as { v: 2, o: "s12,0;b20,1;t30,9;S40,9", p: paletteIndex }: objects separated by ";", each a letter + column,row.
+       s spike  d spike on the ceiling  b block  p pad  o orb      row 0..8 (0 = the ground)
+       t pit  C cube  S ship  B ball  U gravity down  N gravity up  F fast  W slow      whole column, row is always 9
+     v3 adds h (half block, the bottom half of a cell) and K (colour trigger for the whole column, its row is the palette index 0..5).
+     A level without h or K is still saved as v2, so older versions keep reading it.
+     Everything that comes from the forum is untrusted: parseObjects only knows these letters and sizes, levelFromData builds the
+     same level structure as the Builder and refuses levels that are too long or have (almost) no obstacles. */
+  var PALS = [
+    { top: "#2f6df0", bot: "#1d46c4", block: "#ffffff", spike: "#ffffff", glow: "#7fb0ff", ground: "#0a1f6b", line: "#ffffff" },
+    { top: "#27b04a", bot: "#127a32", block: "#ffffff", spike: "#ffffff", glow: "#8be8a2", ground: "#073016", line: "#ffffff" },
+    { top: "#8a3fd0", bot: "#5a1f9c", block: "#ffffff", spike: "#ffffff", glow: "#c9a0ff", ground: "#240c46", line: "#ffffff" },
+    { top: "#e8553a", bot: "#a52a14", block: "#ffffff", spike: "#ffffff", glow: "#ffb199", ground: "#4a1005", line: "#ffffff" },
+    { top: "#e8b73a", bot: "#a77a14", block: "#ffffff", spike: "#ffffff", glow: "#ffe49a", ground: "#4a3405", line: "#ffffff" },
+    { top: "#2bb5c9", bot: "#117a8a", block: "#ffffff", spike: "#ffffff", glow: "#9aeaf5", ground: "#05353d", line: "#ffffff" },
+  ];
+  var PORTAL_CODE = { C: "cube", S: "ship", B: "ball", U: "g-", N: "g+", F: "fast", W: "slow" };
+  var TOKEN_RX = /^([sdbtpoCSBUNFWhK])(\d{1,3}),(\d)$/;
+  var MAX_COLS = 400, MAX_OBJ = 1500, START = 12, COLUMN_ROW = 9;
+
+  /** "s12,0;b20,1" -> [{ c: "s", x: 12, y: 0 }, ...], or null when anything in it is not allowed. */
+  function parseObjects(text) {
+    if (typeof text !== "string" || text.length < 4 || text.length > 14000) return null;
+    var parts = text.split(";");
+    if (parts.length > MAX_OBJ) return null;
+    var out = [], seen = {};
+    for (var i = 0; i < parts.length; i++) {
+      var m = TOKEN_RX.exec(parts[i]);
+      if (!m) return null;
+      var c = m[1], x = +m[2], y = +m[3];
+      var column = c === "t" || Object.prototype.hasOwnProperty.call(PORTAL_CODE, c);
+      if (x >= MAX_COLS) return null;
+      if (c === "K" ? y >= PALS.length : column ? y !== COLUMN_ROW : y >= COLUMN_ROW) return null;
+      var key = c === "K" ? x + "K" : x + "," + y;
+      if (seen[key]) continue;
+      seen[key] = 1;
+      out.push({ c: c, x: x, y: y });
+    }
+    return out;
+  }
+
+  function levelFromData(d, title) {
+    var objs = d && (d.v === 2 || d.v === 3) ? parseObjects(d.o) : null;
+    if (!objs) return null;
+    var blocks = [], halves = [], colors = [], spikes = [], pads = [], ports = [], rows = {}, pitCols = [], solid = 0, right = 0;
+    objs.forEach(function (o) {
+      var x = o.x + START;
+      if (o.x + 1 > right) right = o.x + 1;
+      if (o.c === "s" || o.c === "d") spikes.push({ t: "spike", x: x, y: o.y, up: o.c === "s" });
+      else if (o.c === "b") (rows[o.y] = rows[o.y] || []).push(x);
+      else if (o.c === "h") halves.push({ t: "block", x: x, y: o.y, w: 1, h: 0.5, x1: x + 1, y1: o.y + 0.5, half: true });
+      else if (o.c === "K") colors.push({ x: x, p: PALS[o.y] });
+      else if (o.c === "t") pitCols.push(x);
+      else if (o.c === "p") pads.push({ t: "pad", x: x, y: o.y });
+      else if (o.c === "o") pads.push({ t: "orb", x: x, y: o.y });
+      else ports.push({ t: "portal", x: x, k: PORTAL_CODE[o.c] });
+      if (!PORTAL_CODE[o.c] && o.c !== "K") solid++;
+    });
+    if (solid < 3) return null;
+    // a row of block cells becomes runs, and equal runs in the rows above each other become one tall block
+    var open = {};
+    Object.keys(rows).map(Number).sort(function (a, b) { return a - b; }).forEach(function (y) {
+      var xs = rows[y].sort(function (a, b) { return a - b; }), i = 0;
+      while (i < xs.length) {
+        var j = i;
+        while (j + 1 < xs.length && xs[j + 1] === xs[j] + 1) j++;
+        var w = j - i + 1, key = xs[i] + "|" + w, cur = open[key];
+        if (cur && cur.y1 === y) { cur.y1++; cur.h++; }
+        else { cur = open[key] = { t: "block", x: xs[i], y: y, w: w, h: 1, x1: xs[i] + w, y1: y + 1 }; blocks.push(cur); }
+        i = j + 1;
+      }
+    });
+    var pits = [];
+    pitCols.sort(function (a, b) { return a - b; }).forEach(function (x) {
+      var last = pits[pits.length - 1];
+      if (last && last.x + last.w === x) last.w++;
+      else pits.push({ t: "pit", x: x, w: 1 });
+    });
+    function byX(a, b) { return a.x - b.x; }
+    blocks = blocks.concat(halves);
+    blocks.sort(byX); colors.sort(byX); spikes.sort(byX); pads.sort(byX); ports.sort(byX);
+    var objsAll = blocks.concat(spikes, pits, pads, ports).sort(byX);
+    return { name: String(title || "Level").slice(0, 40), pal: PALS[Math.abs(Math.floor(Number(d.p)) || 0) % PALS.length], speed: SPEED, reward: 0, custom: true,
+      end: right + START + 8, objs: objsAll, blocks: blocks, spikes: spikes, pits: pits, pads: pads, portals: ports, colors: colors };
+  }
+
+  /** A small picture of a level for the forum list. */
+  function levelThumb(lv, w, hgt) {
+    var cv = document.createElement("canvas");
+    cv.width = w; cv.height = hgt;
+    var c = cv.getContext("2d"), p = lv.pal, sx = w / lv.end, sy = hgt / 11, base = hgt - sy;
+    var g = c.createLinearGradient(0, 0, 0, hgt);
+    g.addColorStop(0, p.top); g.addColorStop(1, p.bot);
+    c.fillStyle = g; c.fillRect(0, 0, w, hgt);
+    c.fillStyle = p.ground; c.fillRect(0, base, w, sy);
+    lv.pits.forEach(function (q) { c.fillStyle = p.bot; c.fillRect(q.x * sx, base, Math.max(1, q.w * sx), sy); });
+    c.fillStyle = "rgba(255,255,255,.92)"; c.strokeStyle = p.line; c.lineWidth = 0.6;
+    lv.blocks.forEach(function (b) { c.fillRect(b.x * sx, base - b.y1 * sy, Math.max(1.2, b.w * sx), b.h * sy); });
+    lv.spikes.forEach(function (o) {
+      var x = o.x * sx, wd = Math.max(2.4, sx), top = o.up ? base - (o.y + 1) * sy : base - o.y * sy, bot = o.up ? base - o.y * sy : base - (o.y + 1) * sy;
+      c.beginPath(); c.moveTo(x, bot); c.lineTo(x + wd / 2, top); c.lineTo(x + wd, bot); c.closePath(); c.fill();
+    });
+    var pc = { cube: "#5dff8a", ship: "#ff62d6", ball: "#ff9a3d", "g-": "#4ab3ff", "g+": "#ffe14a", fast: "#ff4a4a", slow: "#aaaaaa" };
+    lv.portals.forEach(function (o) { c.fillStyle = pc[o.k] || "#fff"; c.fillRect(o.x * sx, 0, Math.max(1.4, sx * 0.6), base); });
+    lv.pads.forEach(function (o) { c.fillStyle = "#ffe14a"; c.fillRect(o.x * sx, base - (o.y + 0.5) * sy, Math.max(1.4, sx), sy * 0.4); });
+    return cv;
   }
 
   function newState(lv) {
@@ -114,6 +283,41 @@
     var c = {};
     for (var k in s) c[k] = s[k];
     return c;
+  }
+
+  function portal(s, lv, k) {
+    if (k === "cube" || k === "ship" || k === "ball") { s.mode = k; s.vy *= 0.3; }
+    else if (k === "g-") { s.dir = -1; s.grounded = false; }
+    else if (k === "g+") { s.dir = 1; s.grounded = false; }
+    else if (k === "fast") s.speed = lv.speed * 1.243;
+    else if (k === "slow") s.speed = lv.speed;
+  }
+
+  /** A fresh run that starts at x (the editor's playtest from the camera): every portal before x already counts. */
+  function startAt(lv, x) {
+    var s = newState(lv);
+    if (!(x > 0)) return s;
+    s.x = x;
+    while (s.pi < lv.portals.length && lv.portals[s.pi].x <= x) portal(s, lv, lv.portals[s.pi++].k);
+    if (s.dir === -1) s.y = CEIL - 1;
+    s.vy = 0; s.grounded = true;
+    return s;
+  }
+
+  /** The palette at x: every colour trigger before x fades in over 4 columns. Hex in, hex out, so draw() keeps using rgba/shade. */
+  function mixHex(a, b, t) {
+    var x = parseInt(a.slice(1), 16), y = parseInt(b.slice(1), 16), out = 0;
+    for (var sh = 16; sh >= 0; sh -= 8) out = out * 256 + Math.round(((x >> sh) & 255) * (1 - t) + ((y >> sh) & 255) * t);
+    return "#" + (0x1000000 + out).toString(16).slice(1);
+  }
+  function palAt(lv, x) {
+    var p = lv.pal, cs = lv.colors || [];
+    for (var i = 0; i < cs.length && cs[i].x <= x; i++) {
+      var t = Math.min(1, (x - cs[i].x) / 4), q = {};
+      for (var k in p) q[k] = /^#[0-9a-f]{6}$/i.test(p[k]) && cs[i].p[k] ? mixHex(p[k], cs[i].p[k], t) : p[k];
+      p = q;
+    }
+    return p;
   }
 
   function inPit(lv, cx) {
@@ -136,14 +340,7 @@
     s.x += s.speed * DT;
     s.t += DT;
 
-    while (s.pi < lv.portals.length && lv.portals[s.pi].x <= s.x) {
-      var k = lv.portals[s.pi++].k;
-      if (k === "cube" || k === "ship" || k === "ball") { s.mode = k; s.vy *= 0.3; }
-      else if (k === "g-") { s.dir = -1; s.grounded = false; }
-      else if (k === "g+") { s.dir = 1; s.grounded = false; }
-      else if (k === "fast") s.speed = lv.speed * 1.243;
-      else if (k === "slow") s.speed = lv.speed;
-    }
+    while (s.pi < lv.portals.length && lv.portals[s.pi].x <= s.x) portal(s, lv, lv.portals[s.pi++].k);
 
     // pads and orbs
     var cur = -1, i, o;
@@ -243,24 +440,32 @@
     return Math.round(s.y * 40) + "|" + Math.round(s.vy * 12) + "|" + s.dir + s.mode + (s.grounded ? 1 : 0) + (s.prev ? 1 : 0) + "|" + Math.round(s.buf * 60) + "|" + s.hit + "|" + s.pi;
   }
 
-  /** Search over press/release decisions every 1/60 s. { ok, seconds } or { ok:false, x } (furthest x reached). */
-  function solve(lv) {
+  /** Search over press/release decisions every 1/60 s. { ok, seconds } or { ok:false, x } (furthest x reached).
+      grain > 1 makes the player clumsy: the input may only change on every grain-th 1/60 s tick (phase shifts that grid), so a level that
+      still passes for every phase has timing windows of about grain/60 s: the test uses it to keep the early levels forgiving. */
+  function solve(lv, grain, phase) {
+    grain = grain || 1; phase = phase || 0;
+    function key(c) { return stateKey(c) + "|" + (c.hold ? 1 : 0); }
+    var first = newState(lv); first.hold = false;
     var cur = {};
-    cur[stateKey(newState(lv))] = newState(lv);
+    cur[key(first)] = first;
     var tick = 0, far = 0;
     for (;;) {
-      var next = {}, keys = Object.keys(cur);
+      var next = {}, keys = Object.keys(cur), canSwitch = (tick + phase) % grain === 0;
       if (!keys.length) return { ok: false, x: far };
       for (var a = 0; a < keys.length; a++) {
         for (var hh = 0; hh < 2; hh++) {
+          var prevHold = !!cur[keys[a]].hold;
+          if (!canSwitch && !!hh !== prevHold) continue;
           var c = cloneState(cur[keys[a]]);
           step(c, lv, !!hh);
           if (!c.dead && !c.won) step(c, lv, !!hh);
           if (c.won) return { ok: true, seconds: c.t };
           if (c.dead) continue;
+          c.hold = !!hh;
           if (c.x > far) far = c.x;
-          var key = stateKey(c);
-          if (!next[key]) next[key] = c;
+          var k2 = key(c);
+          if (!next[k2]) next[k2] = c;
         }
       }
       cur = next;
@@ -271,13 +476,23 @@
     }
   }
 
-  window.sscHubGames.geometryTest = { build: buildLevels, newState: newState, step: step, solve: solve, DT: DT, CEIL: CEIL };
+  window.sscHubGames.geometryTest = { build: buildLevels, newState: newState, step: step, solve: solve, DT: DT, CEIL: CEIL, levelFromData: levelFromData, parseObjects: parseObjects, MAX_COLS: MAX_COLS, START: START, startAt: startAt, palAt: palAt, PALS: PALS };
+  window.sscHubGames.geometryFromData = levelFromData; // used by forum.js to play a level from the forum
+  /** For the forum list: { canvas, seconds, objects } of a stored level, or null when it is not valid. */
+  window.sscHubGames.geometryPreview = function (data, w, hgt) {
+    var l = levelFromData(data, "");
+    return l ? { canvas: levelThumb(l, w, hgt), seconds: Math.round(l.end / SPEED), objects: l.blocks.length + l.spikes.length + l.pits.length + l.pads.length } : null;
+  };
 
   /* ====================================================================== */
   /* UI                                                                      */
   /* ====================================================================== */
 
   var STORE_KEY = "sscGeometry";
+  // per built-in level: difficulty (index into the names below) and the stars it is worth; the stars are only shown, the coins are real
+  var DIFF = [0, 1, 2, 2, 3, 4], STARS = [1, 2, 3, 4, 6, 8];
+  var DIFF_NAME = ["Makkelijk", "Normaal", "Moeilijk", "Moeilijker", "Zwaar", "Extreem"];
+  var DIFF_COL = ["#3fb8ff", "#45c96b", "#ffc23d", "#ff8a3d", "#ff4d6a", "#a855f7"];
 
   function h(tag, cls, text) {
     var node = document.createElement(tag);
@@ -291,189 +506,443 @@
     return b;
   }
 
+  var SVGNS = "http://www.w3.org/2000/svg";
+  var ICONS = {
+    left: "M15 18l-6-6 6-6", right: "M9 6l6 6-6 6", up: "M6 15l6-6 6 6", down: "M6 9l6 6 6-6",
+    play: "M7 5l12 7-12 7z", pause: "M8 5v14M16 5v14", stop: "M6 6h12v12H6z",
+    retry: "M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4", diamond: "M12 3l8 9-8 9-8-9z", flag: "M5 21V4M5 4h11l-2 4 2 4H5",
+    undo: "M9 14l-5-5 5-5M4 9h10a6 6 0 0 1 0 12h-3", redo: "M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3",
+    save: "M5 4h11l3 3v13H5zM8 4v5h7M8 20v-6h8v6", folder: "M3 7h6l2 2h10v10H3z", upload: "M12 16V4M7 9l5-5 5 5M5 20h14",
+    check: "M5 12l5 5 9-10", grid: "M4 4h16v16H4zM9.3 4v16M14.7 4v16M4 9.3h16M4 14.7h16",
+    sound: "M4 9h4l5-4v14l-5-4H4zM17 9a4 4 0 0 1 0 6", mute: "M4 9h4l5-4v14l-5-4H4zM17 9l4 6M21 9l-4 6",
+    plus: "M12 5v14M5 12h14", move: "M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3",
+    trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13", swipe: "M3 12c3-6 6-6 9 0s6 6 9 0",
+    users: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20a6 6 0 0 1 12 0M16 5a3 3 0 0 1 0 6M18 14.5a6 6 0 0 1 3 5.5",
+    star: "M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z",
+    coin: "M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18zM12 8v8", clock: "M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18zM12 7v5l3 2", x: "M6 6l12 12M18 6L6 18",
+  };
+  function ico(name, size) {
+    var s = document.createElementNS(SVGNS, "svg"), fill = name === "play" || name === "star";
+    s.setAttribute("viewBox", "0 0 24 24");
+    s.setAttribute("width", String(size || 20));
+    s.setAttribute("height", String(size || 20));
+    s.setAttribute("aria-hidden", "true");
+    var p = document.createElementNS(SVGNS, "path");
+    p.setAttribute("d", ICONS[name]);
+    p.setAttribute("fill", fill ? "currentColor" : "none");
+    p.setAttribute("stroke", "currentColor");
+    p.setAttribute("stroke-width", fill ? "1.5" : "2");
+    p.setAttribute("stroke-linecap", "round");
+    p.setAttribute("stroke-linejoin", "round");
+    s.appendChild(p);
+    return s;
+  }
+  function ibtn(cls, icon, label, text) {
+    var b = btn(cls);
+    b.appendChild(ico(icon));
+    if (text) b.appendChild(h("span", null, text));
+    b.setAttribute("aria-label", label);
+    b.title = label;
+    return b;
+  }
+  /** The difficulty face: a round face that gets angrier, the hardest one gets horns. Own drawing. */
+  function face(d, size) {
+    var s = document.createElementNS(SVGNS, "svg"), ink = "#0b1020";
+    s.setAttribute("viewBox", "0 0 48 48");
+    s.setAttribute("width", String(size));
+    s.setAttribute("height", String(size));
+    s.setAttribute("aria-hidden", "true");
+    var eyes = d >= 3 ? '<path d="M13 17l8 4M35 17l-8 4" stroke="' + ink + '" stroke-width="3" stroke-linecap="round"/><circle cx="18" cy="25" r="2.6" fill="' + ink + '"/><circle cx="30" cy="25" r="2.6" fill="' + ink + '"/>'
+      : '<circle cx="18" cy="23" r="2.8" fill="' + ink + '"/><circle cx="30" cy="23" r="2.8" fill="' + ink + '"/>';
+    var mouth = ["M16 30q8 8 16 0", "M17 31q7 5 14 0", "M17 33h14", "M17 35q7-5 14 0", "M16 36q8-8 16 0", "M16 36q8-8 16 0"][d];
+    s.innerHTML = (d >= 5 ? '<path d="M11 15L8 3l10 7zM37 15l3-12-10 7z" fill="' + ink + '"/>' : "") +
+      '<circle cx="24" cy="26" r="18" fill="' + DIFF_COL[d] + '" stroke="' + ink + '" stroke-width="3"/>' + eyes +
+      '<path d="' + mouth + '" fill="none" stroke="' + ink + '" stroke-width="3" stroke-linecap="round"/>';
+    return s;
+  }
+
   var CSS = [
-    ".hg-ghost[hidden] { display: none !important; }",
-    ".gd-wrap { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 18px; overflow: hidden; background: #1d46c4; box-shadow: 0 0 0 1px var(--line), 0 24px 50px -24px var(--hb-shade); touch-action: none; user-select: none; }",
-    ".gd-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }",
-    ".gd-over { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; color: #fff;",
-    "  background: radial-gradient(ellipse at center, rgb(5 8 25 / .35), rgb(5 8 25 / .78)); animation: gd-in .35s ease both; }",
-    "@keyframes gd-in { from { opacity: 0; } }",
-    ".gd-over[hidden] { display: none; }",
-    ".gd-title { font-size: clamp(26px, 6vw, 54px); font-weight: 900; letter-spacing: .04em; text-transform: uppercase; text-shadow: 0 4px 0 rgb(0 0 0 / .45); }",
-    ".gd-sub { font-size: 14px; opacity: .85; max-width: 34ch; }",
-    ".gd-go { font: inherit; font-size: 16px; font-weight: 900; padding: 12px 28px; border: 0; border-radius: 14px; cursor: pointer; color: #07101f; background: #7dff1f; box-shadow: 0 6px 0 rgb(0 0 0 / .45); }",
-    ".gd-go:active { transform: translateY(3px); box-shadow: 0 3px 0 rgb(0 0 0 / .35); }",
-    ".gd-levels { display: flex; flex-direction: column; gap: 8px; }",
-    ".gd-lv { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; text-align: left; font: inherit; color: var(--ink); cursor: pointer; border: 0; padding: 10px 12px; border-radius: 14px; background: var(--hb-fill);",
-    "  box-shadow: inset 0 0 0 1px var(--line); transition: background .15s, transform .12s; }",
-    ".gd-lv:hover { background: var(--hb-fill2); } .gd-lv[data-on='1'] { box-shadow: inset 0 0 0 2px var(--hb-acc); }",
-    ".gd-lv b { font-size: 14px; } .gd-lv span { font-size: 12px; color: var(--muted); }",
-    ".gd-bar { grid-column: 1 / -1; height: 5px; border-radius: 9px; background: var(--hb-fill2); overflow: hidden; }",
-    ".gd-bar i { display: block; height: 100%; background: var(--hb-acc); }",
-    ".gd-keys { font-size: 12px; color: var(--muted); line-height: 1.7; } .gd-keys kbd { font: inherit; font-weight: 800; padding: 1px 6px; border-radius: 6px; background: var(--hb-fill2); color: var(--ink); }",
+    ".cd { position: relative; flex: 1; min-height: max(540px, calc(100vh - 190px)); border-radius: 18px; overflow: hidden; background: #0b1230; color: #fff;",
+    "  user-select: none; -webkit-user-select: none; font: 600 14px/1.3 system-ui, -apple-system, 'Segoe UI', sans-serif; }",
+    ".cd *, .cd *::before, .cd *::after { box-sizing: border-box; }",
+    ".cd [hidden] { display: none !important; }",
+    ".cd svg { display: block; flex: none; }",
+    ".cd-scr { position: absolute; inset: 0; display: flex; flex-direction: column; }",
+    ".cd-b { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 38px; min-width: 38px; padding: 0 12px; border: 0; border-radius: 10px;",
+    "  font: inherit; color: #fff; background: rgb(255 255 255 / .1); cursor: pointer; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .14);",
+    "  transition: background .12s, transform .32s cubic-bezier(.3, 1.7, .45, 1); }",
+    ".cd-b:hover { background: rgb(255 255 255 / .18); transform: translateY(-1px); } .cd-b:active { transform: scale(.93); transition-duration: .05s; }",
+    ".cd-b:focus-visible, .cd-tab:focus-visible, .cd-card:focus-visible, .cd-item:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }",
+    ".cd-b[aria-pressed='true'] { background: #fff; color: #0b1230; }",
+    ".cd-b--go { background: #7dff1f; color: #08130a; box-shadow: none; font-weight: 800; } .cd-b--go:hover { background: #98ff52; }",
+    ".cd-b--ico { padding: 0; width: 38px; }",
+    ".cd-b:disabled { opacity: .35; cursor: default; }",
+    ".cd-sel { background: linear-gradient(160deg, var(--top, #2f6df0), var(--bot, #1d46c4)); }",
+    ".cd-sel::before { content: ''; position: absolute; inset: 0; pointer-events: none; background-size: 48px 48px; background-position: var(--px, 0) 0;",
+    "  transition: background-position .6s cubic-bezier(.2, .8, .2, 1);",
+    "  background-image: linear-gradient(rgb(255 255 255 / .06) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / .06) 1px, transparent 1px); }",
+    ".cd-top { position: relative; display: flex; align-items: center; gap: 8px; padding: 14px; flex-wrap: wrap; }",
+    ".cd-tabs { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: rgb(0 0 0 / .25); }",
+    ".cd-tab { height: 34px; padding: 0 14px; border: 0; border-radius: 9px; font: inherit; color: rgb(255 255 255 / .8); background: transparent; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }",
+    ".cd-tab:hover { color: #fff; } .cd-tab[aria-selected='true'] { background: #fff; color: #0b1230; }",
+    ".cd-sp { flex: 1; }",
+    ".cd-mid { position: relative; flex: 1; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 0 14px; }",
+    ".cd-arrow { width: 52px; height: 52px; border-radius: 50%; }",
+    ".cd-card { width: min(560px, 100%); display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px 20px; padding: 24px; border: 0; border-radius: 20px;",
+    "  font: inherit; text-align: left; color: #fff; cursor: pointer; background: rgb(8 12 32 / .55); box-shadow: inset 0 0 0 2px rgb(255 255 255 / .2), 0 18px 40px -18px rgb(0 0 0 / .6); transition: transform .15s, box-shadow .15s; }",
+    ".cd-card { transition: transform .35s cubic-bezier(.3, 1.6, .5, 1), box-shadow .15s; } .cd-card:active { transform: scale(.98); transition-duration: .06s; }",
+    ".cd-card:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 2px #fff, 0 22px 44px -18px rgb(0 0 0 / .7); }",
+    ".cd-in { animation: cd-slide .26s ease both; } @keyframes cd-slide { from { opacity: 0; transform: translateX(var(--dx, 30px)); } }",
+    ".cd-face { grid-row: span 3; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; color: rgb(255 255 255 / .85); }",
+    ".cd-name { font-size: clamp(22px, 4vw, 34px); font-weight: 900; line-height: 1.1; }",
+    ".cd-meta { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: rgb(255 255 255 / .85); } .cd-meta span { display: inline-flex; align-items: center; gap: 5px; }",
+    ".cd-meta svg { color: #ffd23d; }",
+    ".cd-badge { justify-self: start; font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 99px; background: #7dff1f; color: #08130a; }",
+    ".cd-bars { position: relative; width: min(560px, calc(100% - 28px)); margin: 0 auto; display: grid; gap: 8px; }",
+    ".cd-barrow { display: grid; grid-template-columns: 72px 1fr 44px; align-items: center; gap: 10px; font-size: 12px; text-align: left; }",
+    ".cd-barrow b { text-align: right; }",
+    ".cd-bar { height: 12px; border-radius: 99px; background: rgb(0 0 0 / .35); overflow: hidden; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .15); }",
+    ".cd-bar i { display: block; height: 100%; background: #7dff1f; border-radius: inherit; } .cd-bar--p i { background: #4ad8ff; }",
+    ".cd-act { position: relative; display: flex; justify-content: center; gap: 10px; padding: 14px 14px 10px; }",
+    ".cd-act .cd-b { height: 44px; padding: 0 20px; }",
+    ".cd-dots { position: relative; display: flex; justify-content: center; gap: 6px; padding-bottom: 8px; }",
+    ".cd-dots i { width: 7px; height: 7px; border-radius: 50%; background: rgb(255 255 255 / .35); } .cd-dots i[data-on='1'] { background: #fff; }",
+    ".cd-hint { position: relative; text-align: center; font-size: 12px; color: rgb(255 255 255 / .75); padding: 0 14px 14px; }",
+    ".cd-play canvas, .cd-ecv canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }",
+    ".cd-hud { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 10px; padding: 10px 12px; pointer-events: none; }",
+    ".cd-hud > * { pointer-events: auto; } .cd-hud .cd-b, .cd-cp { background: rgb(0 0 0 / .3); }",
+    ".cd-prog { flex: 1; max-width: 460px; margin: 0 auto; display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 13px; text-shadow: 0 1px 2px rgb(0 0 0 / .5); pointer-events: none !important; }",
+    ".cd-prog .cd-bar { flex: 1; height: 10px; } .cd-prog span { min-width: 3.2em; }",
+    ".cd-cp { position: absolute; right: 12px; bottom: 12px; }",
+    ".cd-ov { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgb(5 8 25 / .62); animation: cd-fade .2s ease both; }",
+    "@keyframes cd-fade { from { opacity: 0; } }",
+    ".cd-panel { width: min(470px, 100%); max-height: 100%; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 24px; border-radius: 20px; text-align: center;",
+    "  background: #121a3d; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .14), 0 24px 60px -20px rgb(0 0 0 / .8); }",
+    ".cd-h { font-size: clamp(24px, 5vw, 36px); font-weight: 900; line-height: 1.1; }",
+    ".cd-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }",
+    ".cd-stars { display: flex; gap: 10px; color: #ffd23d; } .cd-stars svg { animation: cd-pop .45s cubic-bezier(.3, 1.6, .5, 1) both; }",
+    ".cd-stars svg:nth-child(2) { animation-delay: .15s; } .cd-stars svg:nth-child(3) { animation-delay: .3s; } .cd-stars svg[data-off] { color: rgb(255 255 255 / .2); }",
+    "@keyframes cd-pop { from { transform: scale(0) rotate(-30deg); opacity: 0; } }",
+    ".cd-done .cd-stats { animation: cd-up .4s .55s cubic-bezier(.2, .9, .3, 1.15) both; } .cd-done .cd-sub { animation: cd-up .4s .7s both; }",
+    ".cd-done .cd-row { animation: cd-up .4s .85s cubic-bezier(.2, .9, .3, 1.15) both; } .cd-done .cd-h { animation: cd-up .4s cubic-bezier(.2, .9, .3, 1.15) both; }",
+    "@keyframes cd-up { from { opacity: 0; transform: translateY(10px); } }",
+    ".cd-panel { animation: cd-panel .3s cubic-bezier(.2, .9, .3, 1.12) both; } @keyframes cd-panel { from { opacity: 0; transform: scale(.96); } }",
+    "@media (prefers-reduced-motion: reduce) { .cd *, .cd *::before { animation: none !important; transition: none !important; } }",
+    ".cd-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; }",
+    ".cd-stats div { padding: 8px; border-radius: 12px; background: rgb(255 255 255 / .07); font-size: 12px; color: rgb(255 255 255 / .7); } .cd-stats b { display: block; font-size: 20px; color: #fff; }",
+    ".cd-sub { font-size: 13px; color: rgb(255 255 255 / .8); }",
+    ".cd-panel .cd-bars { width: 100%; }",
+    ".cd-ed { background: #0b1230; }",
+    ".cd-etop { display: flex; align-items: center; gap: 6px; padding: 8px; flex-wrap: wrap; background: #10183a; box-shadow: 0 1px 0 rgb(255 255 255 / .1); }",
+    ".cd-etop input, .cd-etop select { height: 38px; font: inherit; color: #fff; background: rgb(255 255 255 / .08); border: 0; border-radius: 10px; padding: 0 10px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .14); }",
+    ".cd-etop input { width: 180px; min-width: 0; } .cd-etop select option { color: #000; }",
+    ".cd-sep { width: 1px; height: 26px; background: rgb(255 255 255 / .15); margin: 0 2px; }",
+    ".cd-ecv { position: relative; flex: 1; min-height: 180px; cursor: crosshair; } .cd-ecv[data-pan='1'] { cursor: grab; }",
+    ".cd-emsg { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); max-width: calc(100% - 20px); padding: 7px 12px; border-radius: 10px;",
+    "  background: rgb(5 8 25 / .85); font-size: 13px; pointer-events: none; } .cd-emsg[data-bad='1'] { color: #ff9aa5; } .cd-emsg:empty { display: none; }",
+    ".cd-ebar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; padding: 8px; background: #10183a; box-shadow: 0 -1px 0 rgb(255 255 255 / .1); }",
+    ".cd-modes { display: flex; flex-direction: column; gap: 6px; } .cd-modes .cd-b { justify-content: flex-start; width: 118px; }",
+    ".cd-pane { min-width: 0; display: flex; flex-direction: column; gap: 6px; }",
+    ".cd-pages { display: flex; gap: 4px; overflow-x: auto; } .cd-pages .cd-tab { height: 30px; font-size: 13px; background: rgb(255 255 255 / .06); flex: none; }",
+    ".cd-pages .cd-tab[aria-selected='true'] { background: #fff; color: #0b1230; }",
+    ".cd-items { display: flex; flex-wrap: wrap; gap: 6px; }",
+    ".cd-item { width: 66px; height: 62px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; border-radius: 10px; font: inherit; font-size: 10px;",
+    "  color: rgb(255 255 255 / .8); background: rgb(255 255 255 / .06); cursor: pointer; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1); }",
+    ".cd-item canvas { width: 32px; height: 32px; } .cd-item[aria-pressed='true'] { box-shadow: inset 0 0 0 2px #7dff1f; background: rgb(125 255 31 / .12); color: #fff; }",
+    ".cd-pad { display: grid; grid-template-columns: repeat(3, 38px); gap: 4px; }",
+    ".cd-epane2 { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }",
+    ".cd-side { display: flex; flex-direction: column; gap: 6px; }",
+    ".cd-txt { font-size: 12px; color: rgb(255 255 255 / .72); max-width: 46ch; }",
+    ".cd-list { width: 100%; display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow: auto; }",
+    ".cd-li { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; background: rgb(255 255 255 / .06); text-align: left; }",
+    ".cd-li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cd-li small { color: rgb(255 255 255 / .6); }",
+    "@media (max-width: 680px) { .cd-ebar { grid-template-columns: minmax(0, 1fr); } .cd-modes, .cd-side { flex-direction: row; flex-wrap: wrap; } .cd-modes .cd-b { width: auto; }",
+    "  .cd-arrow { width: 40px; height: 40px; } .cd-card { padding: 16px; gap: 8px 12px; } .cd-etop input { width: 120px; } }",
   ].join("\n");
 
-  function keyLine(keys, text) {
-    var line = h("div");
-    keys.forEach(function (k, i) {
-      if (i) line.appendChild(document.createTextNode(" / "));
-      line.appendChild(h("kbd", null, k));
-    });
-    line.appendChild(document.createTextNode(" " + text));
-    return line;
+  function fmtTime(t) {
+    t = Math.max(0, Math.floor(t));
+    return Math.floor(t / 60) + ":" + ("0" + (t % 60)).slice(-2);
   }
 
   function geometry(stage, side, api) {
     var levels = buildLevels();
-    var save = { best: {}, done: {}, attempts: {} };
-    var level = 0;
-    var practice = false;
-    var sound = false;
-    var running = false, alive = true;
+    var save = { best: {}, prac: {}, done: {}, attempts: {}, sound: false, slots: [] };
+    var draft = { o: {}, k: {}, p: 0, name: "" };   // o: "column,row" -> letter, k: column -> palette (colour triggers)
+    var alive = true, screen = "sel", sel = 0;
+    if (side) side.hidden = true;                    // the hub gives Cube Dash the whole stage; an older host's side panel stays empty
 
     var st = h("style");
     st.textContent = CSS;
     stage.appendChild(st);
-    var wrap = h("div", "gd-wrap");
-    var canvas = h("canvas");
-    wrap.appendChild(canvas);
-    var over = h("div", "gd-over");
-    var title = h("div", "gd-title", "Cube Dash");
-    var sub = h("div", "gd-sub", "");
-    var go = btn("gd-go", "Start");
-    over.appendChild(title); over.appendChild(sub); over.appendChild(go);
-    wrap.appendChild(over);
-    stage.appendChild(wrap);
-    var ctx = canvas.getContext("2d");
-
-    // side panel
-    var lvBox = h("div", "gd-levels");
-    side.appendChild(h("span", "hg-label", "Level"));
-    side.appendChild(lvBox);
-    var modeRow = h("div", "hg-seg");
-    var bNormal = btn("hg-seg-btn", "Normaal"), bPractice = btn("hg-seg-btn", "Oefenen");
-    modeRow.appendChild(bNormal); modeRow.appendChild(bPractice);
-    var f1 = h("div", "hg-field"); f1.appendChild(h("span", "hg-label", "Modus")); f1.appendChild(modeRow); side.appendChild(f1);
-    var cpBtn = btn("hg-ghost", "Checkpoint (C)"); cpBtn.hidden = true;
-    var sndBtn = btn("hg-ghost", "Geluid: uit");
-    var f2 = h("div", "hg-row"); f2.appendChild(cpBtn); f2.appendChild(sndBtn); side.appendChild(f2);
-    var keys = h("div", "gd-keys");
-    keys.appendChild(keyLine(["Spatie", "↑", "klik"], "springen / omhoog"));
-    keys.appendChild(keyLine(["P"], "pauze"));
-    keys.appendChild(keyLine(["C"], "checkpoint (oefenen)"));
-    side.appendChild(keys);
+    var root = h("div", "cd");
+    stage.appendChild(root);
 
     function persist() {
+      save.draft = draft;
       try { var o = {}; o[STORE_KEY] = save; chrome.storage.local.set(o); } catch (e) { /* storage is a bonus */ }
     }
-    try {
-      chrome.storage.local.get(STORE_KEY, function (r) {
-        var v = r && r[STORE_KEY];
-        if (v && typeof v === "object") { save.best = v.best || {}; save.done = v.done || {}; save.attempts = v.attempts || {}; }
-        paintLevels();
-        if (phase === "menu") setMenuText();
-      });
-    } catch (e) { /* ignore */ }
 
-    function paintLevels() {
-      lvBox.textContent = "";
-      levels.forEach(function (l, i) {
-        var b = btn("gd-lv");
-        b.setAttribute("data-on", i === level ? "1" : "0");
-        b.appendChild(h("b", null, (i + 1) + ". " + l.name));
-        b.appendChild(h("span", null, save.done[i] ? "✓ gehaald" : "+" + l.reward + " munten"));
-        b.appendChild(h("span", null, "Beste " + Math.round((save.best[i] || 0) * 100) + "%"));
-        b.appendChild(h("span", null, ""));
-        var bar = h("div", "gd-bar"); var fill = h("i"); fill.style.width = Math.round((save.best[i] || 0) * 100) + "%"; bar.appendChild(fill);
-        b.appendChild(bar);
-        b.addEventListener("click", function () { selectLevel(i); });
-        lvBox.appendChild(b);
-      });
-      bNormal.setAttribute("data-on", practice ? "0" : "1");
-      bPractice.setAttribute("data-on", practice ? "1" : "0");
-      cpBtn.hidden = !practice;
+    /* ================= level selector ================= */
+    var selScr = h("div", "cd-scr cd-sel");
+    var top = h("div", "cd-top");
+    var tabs = h("div", "cd-tabs");
+    tabs.setAttribute("role", "tablist");
+    var tMain = btn("cd-tab", "Hoofdlevels"), tClass = btn("cd-tab");
+    tClass.appendChild(ico("users", 16));
+    tClass.appendChild(h("span", null, "Gemaakt door klasgenoten"));
+    [tMain, tClass].forEach(function (t, i) { t.setAttribute("role", "tab"); t.setAttribute("aria-selected", i ? "false" : "true"); tabs.appendChild(t); });
+    var sndBtn = btn("cd-b cd-b--ico");
+    sndBtn.setAttribute("aria-label", "Geluid aan of uit");
+    sndBtn.title = "Geluid aan of uit";
+    var buildBtn = ibtn("cd-b", "grid", "Level-editor openen", "Bouwen");
+    top.append(tabs, h("div", "cd-sp"), sndBtn, buildBtn);
+    var mid = h("div", "cd-mid");
+    var prevB = ibtn("cd-b cd-arrow", "left", "Vorig level"), nextB = ibtn("cd-b cd-arrow", "right", "Volgend level");
+    var card = btn("cd-card");
+    mid.append(prevB, card, nextB);
+    var bars = h("div", "cd-bars");
+    var act = h("div", "cd-act");
+    var pracB = ibtn("cd-b", "diamond", "Oefenen met checkpoints", "Oefenen"), playB = ibtn("cd-b cd-b--go", "play", "Spelen", "Spelen");
+    act.append(pracB, playB);
+    var dots = h("div", "cd-dots");
+    var hint = h("div", "cd-hint", "Spatie of Enter: spelen · pijltjes: ander level");
+    selScr.append(top, mid, bars, act, dots, hint);
+    root.appendChild(selScr);
+
+    function barRow(label, v, prac) {
+      var r = h("div", "cd-barrow"), b = h("div", "cd-bar" + (prac ? " cd-bar--p" : "")), i = h("i");
+      i.style.width = Math.round(v * 100) + "%";
+      b.appendChild(i);
+      r.append(h("span", null, label), b, h("b", null, Math.floor(v * 100) + "%"));
+      return r;
+    }
+    function fillBars(box, i) {
+      box.textContent = "";
+      box.append(barRow("Normaal", Number(save.best[i]) || 0), barRow("Oefenen", Number(save.prac[i]) || 0, true));
+    }
+    function metaItem(icon, text) {
+      var s = h("span");
+      s.append(ico(icon, 15), document.createTextNode(text));
+      return s;
+    }
+    function paintSel(dir) {
+      var l = levels[sel], d = DIFF[sel];
+      selScr.style.setProperty("--top", l.pal.top);
+      selScr.style.setProperty("--bot", l.pal.bot);
+      selScr.style.setProperty("--px", -sel * 96 + "px");
+      card.textContent = "";
+      var f = h("div", "cd-face");
+      f.append(face(d, 68), h("span", null, DIFF_NAME[d]));
+      var meta = h("div", "cd-meta");
+      meta.append(metaItem("star", STARS[sel] + (STARS[sel] === 1 ? " ster" : " sterren")), metaItem("coin", l.reward + " munten"), metaItem("clock", Math.round(l.end / l.speed) + " s"));
+      card.append(f, h("div", "cd-name", l.name), meta, save.done[sel] ? h("span", "cd-badge", "Gehaald") : h("span", "cd-sub", "Level " + (sel + 1) + " van " + levels.length));
+      card.setAttribute("aria-label", "Speel " + l.name + ", " + DIFF_NAME[d]);
+      card.classList.remove("cd-in");
+      if (dir) { void card.offsetWidth; card.style.setProperty("--dx", dir * 30 + "px"); card.classList.add("cd-in"); }
+      fillBars(bars, sel);
+      dots.textContent = "";
+      levels.forEach(function (x, i) { var dd = h("i"); dd.setAttribute("data-on", i === sel ? "1" : "0"); dots.appendChild(dd); });
+      sndBtn.textContent = "";
+      sndBtn.appendChild(ico(save.sound ? "sound" : "mute"));
+    }
+    function move(d) { sel = (sel + d + levels.length) % levels.length; paintSel(d); }
+    prevB.addEventListener("click", function () { move(-1); });
+    nextB.addEventListener("click", function () { move(1); });
+    card.addEventListener("click", function () { startMain(false); });
+    playB.addEventListener("click", function () { startMain(false); });
+    pracB.addEventListener("click", function () { startMain(true); });
+    tClass.addEventListener("click", openForum);
+    buildBtn.addEventListener("click", openEditor);
+    sndBtn.addEventListener("click", function () { save.sound = !save.sound; persist(); paintSel(0); });
+
+    function openForum() {
+      window.sscLoadModule("forum").then(function () {
+        window.sscForumOpen({ tab: "levels", onPlayLevel: function (d, t) { var l = levelFromData(d, t); if (l) play(l, "custom", false); }, onBuild: openEditor });
+      }, function () { hint.textContent = "Het forum kon niet laden. Herlaad de pagina."; });
     }
 
-    /* ---------------- run state ---------------- */
-    var lv = levels[0], s = newState(lv), held = false, attempt = 0;
-    var particles = [], shake = 0, deadTimer = 0, acc = 0, last = 0, camX = 0, flash = 0;
-    var checkpoints = [], cpTimer = 0, paused = false, phase = "menu", winCoins = 0;
+    function show(name) {
+      screen = name;
+      selScr.hidden = name !== "sel";
+      playScr.hidden = name !== "play";
+      edScr.hidden = name !== "ed";
+      if (name !== "play") stopMusic();
+      if (name === "ed") requestAnimationFrame(function () { paintGrid(); paintPane(); });
+    }
 
+    /* ================= play ================= */
+    var playScr = h("div", "cd-scr cd-play");
+    var canvas = h("canvas");
+    var hud = h("div", "cd-hud");
+    var pauseB = ibtn("cd-b cd-b--ico", "pause", "Pauze (P)");
+    var prog = h("div", "cd-prog"), pbar = h("div", "cd-bar"), pfill = h("i"), plab = h("span", null, "0%");
+    pbar.appendChild(pfill);
+    prog.append(pbar, plab);
+    var pracT = ibtn("cd-b", "diamond", "Oefenmodus aan of uit", "Oefenen");
+    var stopB = ibtn("cd-b", "stop", "Terug naar de editor", "Editor");
+    hud.append(pauseB, prog, pracT, stopB);
+    var cpB = ibtn("cd-b cd-cp", "flag", "Checkpoint zetten (C)", "Checkpoint");
+    var ov = h("div", "cd-ov");
+    ov.hidden = true;
+    playScr.append(canvas, hud, cpB, ov);
+    root.appendChild(playScr);
+    var ctx = canvas.getContext("2d");
+
+    var lv = levels[0], kind = "main", startX = 0, practice = false;   // kind: main (built-in), custom (forum), test (editor playtest)
+    var s = newState(lv), held = false, attempt = 0, jumps = 0, shownPct = -1;
+    var particles = [], rings = [], shake = 0, deadTimer = 0, acc = 0, last = 0, camX = 0;
+    var checkpoints = [], cpTimer = 0, paused = false, phase = "idle";
+    var squash = 0, wasGround = true, camLead = 0.27, camY = 0, reduced = false;   // looks only: the physics never read these
+    try { reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { /* fine */ }
+
+    function paintHud() {
+      pracT.setAttribute("aria-pressed", practice ? "true" : "false");
+      stopB.hidden = kind !== "test";
+      cpB.hidden = !practice;
+    }
+    function play(l, k, prac, from) {
+      lv = l; kind = k; practice = !!prac; startX = from || 0;
+      attempt = 0; jumps = 0; checkpoints = [];
+      show("play");
+      paintHud();
+      ov.hidden = true; paused = false; last = 0;
+      resetRun(false);
+    }
+    function startMain(prac) { play(levels[sel], "main", prac); }
     function resetRun(fromCp) {
       if (fromCp && checkpoints.length) s = cloneState(checkpoints[checkpoints.length - 1]);
-      else { s = newState(lv); checkpoints = []; }
-      s.dead = false; s.why = ""; s.prev = false;
-      deadTimer = 0; acc = 0; particles = []; phase = "run"; cpTimer = 0;
+      else s = startAt(lv, startX);
+      s.dead = false; s.why = ""; s.prev = false; held = false;
+      deadTimer = 0; acc = 0; particles = []; rings = []; phase = "run"; cpTimer = 0; squash = 0; wasGround = true; camY = 0;
       attempt++;
-      save.attempts[level] = (save.attempts[level] || 0) + 1;
-      if (sound) startMusic();
+      if (kind === "main") save.attempts[sel] = (save.attempts[sel] || 0) + 1;
+      if (save.sound && !paused) startMusic();
     }
-
-    function setMenuText() {
-      title.textContent = lv.name;
-      sub.textContent = "Houd spatie, pijltje omhoog of klik ingedrukt. Beste: " + Math.round((save.best[level] || 0) * 100) + "%";
-      go.textContent = "Start";
-    }
-
-    function selectLevel(i) {
-      level = i; lv = levels[i];
-      checkpoints = []; attempt = 0; held = false;
-      wrap.style.setProperty("--gd-glow", lv.pal.glow);
-      setMenuText();
-      over.hidden = false; phase = "menu"; running = false; stopMusic();
-      s = newState(lv);
-      paintLevels();
-    }
-
-    function begin() {
-      over.hidden = true;
-      checkpoints = []; attempt = 0;
+    function again() { ov.hidden = true; paused = false; checkpoints = []; last = 0; resetRun(false); }
+    function togglePractice() {
+      practice = !practice;
+      checkpoints = [];
+      paintHud();
+      ov.hidden = true; paused = false;
       resetRun(false);
-      running = true; paused = false; last = 0;
     }
-    go.addEventListener("click", begin);
-    bNormal.addEventListener("click", function () { practice = false; paintLevels(); });
-    bPractice.addEventListener("click", function () { practice = true; paintLevels(); });
-    cpBtn.addEventListener("click", placeCheckpoint);
-    sndBtn.addEventListener("click", function () {
-      sound = !sound;
-      sndBtn.textContent = "Geluid: " + (sound ? "aan" : "uit");
-      if (sound && phase === "run") startMusic(); else stopMusic();
-    });
-
     function placeCheckpoint() {
-      if (phase !== "run" || s.dead || !practice) return;
-      var c = cloneState(s); c.prev = false;
+      if (phase !== "run" || s.dead || !practice || paused) return;
+      var c = cloneState(s);
+      c.prev = false;
       checkpoints.push(c);
     }
+    function panel() {
+      ov.textContent = "";
+      ov.hidden = false;
+      var p = h("div", "cd-panel");
+      ov.appendChild(p);
+      return p;
+    }
+    function showPause() {
+      paused = true;
+      stopMusic();
+      var p = panel();
+      p.appendChild(h("div", "cd-h", lv.name));
+      if (kind === "main") { var bx = h("div", "cd-bars"); fillBars(bx, sel); p.appendChild(bx); }
+      else p.appendChild(h("div", "cd-sub", kind === "test" ? "Test vanaf de camera in de editor." : "Level van een klasgenoot: geen munten, wel plezier."));
+      p.appendChild(h("div", "cd-sub", "Poging " + attempt + " · " + jumps + " sprongen"));
+      var row = h("div", "cd-row");
+      var back = ibtn("cd-b", "left", kind === "test" ? "Terug naar de editor" : "Naar de levels", kind === "test" ? "Editor" : "Levels");
+      var re = ibtn("cd-b", "retry", "Opnieuw vanaf het begin", "Opnieuw");
+      var pr = ibtn("cd-b", "diamond", "Oefenmodus aan of uit", practice ? "Oefenen uit" : "Oefenen");
+      var snd = ibtn("cd-b cd-b--ico", save.sound ? "sound" : "mute", "Geluid aan of uit");
+      var cont = ibtn("cd-b cd-b--go", "play", "Doorgaan (spatie)", "Doorgaan");
+      back.addEventListener("click", leavePlay);
+      re.addEventListener("click", again);
+      pr.addEventListener("click", togglePractice);
+      snd.addEventListener("click", function () { save.sound = !save.sound; persist(); showPause(); });
+      cont.addEventListener("click", resume);
+      row.append(back, re, pr, snd, cont);
+      p.appendChild(row);
+    }
+    function resume() {
+      if (!paused) return;
+      ov.hidden = true; paused = false; last = 0;
+      if (save.sound && phase === "run") startMusic();
+    }
+    function leavePlay() {
+      stopMusic();
+      paused = false; ov.hidden = true; phase = "idle";
+      if (kind === "test") show("ed");
+      else { show("sel"); paintSel(0); }
+    }
+    function showDone(coins) {
+      var p = panel(), normal = kind === "main" && !practice;
+      p.classList.add("cd-done");
+      p.appendChild(h("div", "cd-h", kind === "test" ? "Test gehaald!" : practice ? "Gehaald (oefenen)" : "Level gehaald!"));
+      var stars = h("div", "cd-stars");
+      for (var i = 0; i < 3; i++) { var sv = ico("star", 46); if (!normal) sv.setAttribute("data-off", "1"); stars.appendChild(sv); }
+      p.appendChild(stars);
+      var stats = h("div", "cd-stats");
+      [["Pogingen", attempt], ["Sprongen", jumps], ["Tijd", fmtTime(s.t)]].forEach(function (r) {
+        var d = h("div");
+        d.append(h("b", null, String(r[1])), document.createTextNode(r[0]));
+        stats.appendChild(d);
+      });
+      p.appendChild(stats);
+      var first = normal && coins === lv.reward;
+      p.appendChild(h("div", "cd-sub", first ? "+" + coins + " munten en " + STARS[sel] + " sterren (eerste keer)"
+        : coins ? "+" + coins + " munten"
+        : kind === "test" ? "Je level is haalbaar vanaf dit punt. Test ook vanaf het begin voor je uploadt."
+        : "Bij oefenen en levels van klasgenoten krijg je geen munten."));
+      var row = h("div", "cd-row");
+      var back = ibtn("cd-b", "left", kind === "test" ? "Terug naar de editor" : "Naar de levels", kind === "test" ? "Editor" : "Levels");
+      var re = ibtn("cd-b cd-b--go", "retry", "Opnieuw spelen", "Opnieuw");
+      back.addEventListener("click", leavePlay);
+      re.addEventListener("click", function () { attempt = 0; jumps = 0; again(); });
+      row.append(back, re);
+      p.appendChild(row);
+    }
+    pauseB.addEventListener("click", function () { if (paused) resume(); else if (phase === "run" || phase === "dead") showPause(); });
+    pracT.addEventListener("click", togglePractice);
+    stopB.addEventListener("click", leavePlay);
+    cpB.addEventListener("click", placeCheckpoint);
 
     /* ---------------- input ---------------- */
     function press(v) {
-      if (v && !held && phase === "run") sfx("jump");
+      if (v && !held && phase === "run" && !paused) { jumps++; sfx("jump"); }
       held = v;
     }
+    function typing(e) {
+      var tg = (e.composedPath && e.composedPath()[0]) || e.target; // typing in the editor or the forum keeps its spaces
+      return tg && /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName);
+    }
     function onKey(e) {
-      var k = e.key;
-      if (!wrap.isConnected) return;
+      if (!root.isConnected || typing(e)) return;
+      var k = e.key, down = e.type === "keydown";
+      if (screen === "sel") {
+        if (!down) return;
+        if (k === "ArrowLeft") move(-1);
+        else if (k === "ArrowRight") move(1);
+        else if (k === " " || k === "Enter") startMain(false);
+        else return;
+        e.preventDefault(); e.stopPropagation();
+        return;
+      }
+      if (screen === "ed") { edKey(e); return; }
       if (k === " " || k === "ArrowUp" || k === "w" || k === "W") {
         e.preventDefault(); e.stopPropagation();
-        if (e.type === "keydown") {
-          if (e.repeat) return;
-          if (phase === "menu") { begin(); return; }
-          if (phase === "won") { begin(); return; }
-          press(true);
-        } else press(false);
-      } else if (e.type === "keydown" && (k === "p" || k === "P") && phase === "run") {
-        paused = !paused;
-        if (paused) stopMusic(); else if (sound) startMusic();
-      } else if (e.type === "keydown" && (k === "c" || k === "C")) placeCheckpoint();
+        if (!down) { press(false); return; }
+        if (e.repeat) return;
+        if (paused) resume();
+        else if (phase === "won") { if (!ov.hidden) { attempt = 0; jumps = 0; again(); } }
+        else press(true);
+      } else if (down && (k === "p" || k === "P")) {
+        e.preventDefault();
+        if (paused) resume(); else if (phase === "run" || phase === "dead") showPause();
+      } else if (down && (k === "c" || k === "C")) placeCheckpoint();
     }
     document.addEventListener("keydown", onKey, true);
     document.addEventListener("keyup", onKey, true);
-    canvas.addEventListener("pointerdown", function (e) { e.preventDefault(); if (phase === "run") press(true); });
-    wrap.addEventListener("pointerup", function () { press(false); });
-    wrap.addEventListener("pointercancel", function () { press(false); });
-    wrap.addEventListener("pointerleave", function () { press(false); });
+    canvas.addEventListener("pointerdown", function (e) { e.preventDefault(); if (phase === "run" && !paused) press(true); });
+    ["pointerup", "pointercancel", "pointerleave"].forEach(function (t) { canvas.addEventListener(t, function () { press(false); }); });
 
     /* ---------------- audio ---------------- */
     var ac = null, musicTimer = 0;
@@ -490,11 +959,11 @@
       g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
       o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
     }
-    function sfx(kind) {
-      if (!sound || !audio()) return;
-      if (kind === "jump") tone(420, 0.09, "square", 0.04, 0, 620);
-      else if (kind === "die") tone(180, 0.35, "sawtooth", 0.07, 0, 40);
-      else if (kind === "win") [523, 659, 784, 1046].forEach(function (f, i) { tone(f, 0.25, "triangle", 0.07, ac.currentTime + i * 0.11); });
+    function sfx(k) {
+      if (!save.sound || !audio()) return;
+      if (k === "jump") tone(420, 0.09, "square", 0.04, 0, 620);
+      else if (k === "die") tone(180, 0.35, "sawtooth", 0.07, 0, 40);
+      else if (k === "win") [523, 659, 784, 1046].forEach(function (f, i) { tone(f, 0.25, "triangle", 0.07, ac.currentTime + i * 0.11); });
     }
     var BASS = [55, 55, 82.4, 55, 65.4, 65.4, 98, 65.4], ARP = [220, 330, 440, 330, 262, 392, 523, 392];
     function startMusic() {
@@ -502,12 +971,12 @@
       var c = audio();
       if (!c) return;
       if (c.state === "suspended") c.resume();
-      var spb = 60 / 128 / 2, nextT = c.currentTime + 0.05, beat = 0;
+      var spb = 60 / 128 / 2, nextT = c.currentTime + 0.05, beat = 0, up = kind === "main" && sel > 0 ? 1.2 : 1;
       musicTimer = setInterval(function () {
         while (nextT < c.currentTime + 0.25) {
           if (beat % 2 === 0) tone(110, 0.12, "sine", 0.12, nextT, 40);
           tone(BASS[(beat >> 1) % 8], spb * 1.6, "sawtooth", 0.03, nextT);
-          tone(ARP[beat % 8] * (level > 0 ? 1.2 : 1), spb * 0.8, "square", 0.012, nextT);
+          tone(ARP[beat % 8] * up, spb * 0.8, "square", 0.012, nextT);
           nextT += spb; beat++;
         }
       }, 60);
@@ -515,81 +984,95 @@
     function stopMusic() { clearInterval(musicTimer); musicTimer = 0; }
 
     /* ---------------- loop ---------------- */
-    function burst(x, y, c, n, spd) {
+    function burst(x, y, cols, n, spd) {
       for (var i = 0; i < n; i++) {
-        var a = Math.random() * Math.PI * 2, v = (0.4 + Math.random()) * spd, life = 0.5 + Math.random() * 0.5;
-        particles.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: life, max: life, g: 14, c: c, r: 0.08 + Math.random() * 0.12 });
+        var a = Math.random() * Math.PI * 2, v = (0.3 + Math.random()) * spd, life = 0.5 + Math.random() * 0.6;
+        particles.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: life, max: life, g: 14, c: cols[i % cols.length], r: 0.06 + Math.random() * 0.14 });
       }
     }
-
     function frame(now) {
-      if (!alive || !wrap.isConnected) return;
+      if (!alive || !root.isConnected) return;
       requestAnimationFrame(frame);
+      if (screen !== "play") { last = 0; return; }
       var dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
       last = now;
-      if (running && !paused) {
+      if (!paused) {
         if (phase === "run") {
           acc += dt;
           var guard = 0;
           while (acc >= DT && guard++ < 12 && !s.dead && !s.won) {
             acc -= DT;
             step(s, lv, held);
-            if (practice) {
-              cpTimer += DT;
-              if (cpTimer > 2.5 && s.grounded && !s.dead) { cpTimer = 0; var c = cloneState(s); c.prev = false; checkpoints.push(c); }
-            }
+            if (practice) { cpTimer += DT; if (cpTimer > 2.5 && s.grounded && !s.dead) { cpTimer = 0; placeCheckpoint(); } }
           }
+          if (!reduced) {
+            if (s.grounded && !wasGround) squash = 1;          // landed: flatten
+            else if (!s.grounded && wasGround) squash = -0.8;  // took off: stretch
+          }
+          wasGround = s.grounded;
           if (!s.dead && (s.mode !== "cube" || !s.grounded || Math.random() < 0.3)) {
-            particles.push({ x: s.x + 0.1, y: s.y + 0.3 + Math.random() * 0.4, vx: -2 - Math.random() * 2, vy: (Math.random() - 0.5), life: 0.35, max: 0.35, g: 0, c: "#7dff1f", r: 0.07 });
+            particles.push({ x: s.x + 0.1, y: s.y + 0.3 + Math.random() * 0.4, vx: -2 - Math.random() * 2, vy: Math.random() - 0.5, life: 0.35, max: 0.35, g: 0, c: "#7dff1f", r: 0.07 });
           }
           if (s.dead) {
             sfx("die");
-            burst(s.x + 0.5, s.y + 0.5, "#7dff1f", 34, 6);
-            shake = 0.25; flash = 0; phase = "dead"; deadTimer = 0;
+            burst(s.x + 0.5, s.y + 0.5, ["#7dff1f", "#22e5ff", "#ffffff"], 46, 7);
+            rings.push({ x: s.x + 0.5, y: s.y + 0.5, t: 0 });
+            shake = 0.3; phase = "dead"; deadTimer = 0;
             var pct = Math.min(1, s.x / lv.end);
-            if (!practice && pct > (save.best[level] || 0)) { save.best[level] = pct; persist(); paintLevels(); }
+            if (kind === "main") {
+              var rec = practice ? save.prac : save.best;
+              if (pct > (Number(rec[sel]) || 0)) rec[sel] = pct;
+              persist();
+            }
           } else if (s.won) {
             phase = "won"; stopMusic(); sfx("win");
-            burst(s.x + 0.5, s.y + 0.5, lv.pal.glow, 60, 9);
-            winCoins = 0;
-            if (!practice) {
-              save.best[level] = 1;
-              if (!save.done[level]) { save.done[level] = 1; winCoins = lv.reward; api.give(lv.reward); api.record(lv.reward); }
-              persist(); paintLevels();
-            }
-            title.textContent = practice ? "Gehaald (oefenen)" : "Level gehaald!";
-            sub.textContent = winCoins ? "+" + winCoins + " munten (eerste keer)" : (practice ? "In oefenmodus krijg je geen munten." : "Je kreeg de munten al eerder.");
-            go.textContent = "Opnieuw";
-            setTimeout(function () { if (phase === "won") over.hidden = false; }, 900);
+            burst(s.x + 0.5, s.y + 0.5, [palAt(lv, s.x).glow, "#ffffff", "#ffd23d"], 70, 9);
+            rings.push({ x: s.x + 0.5, y: s.y + 0.5, t: 0 });
+            var coins = 0;
+            if (kind === "main") {
+              if (practice) save.prac[sel] = 1;
+              else {
+                save.best[sel] = 1;
+                if (!save.done[sel]) { save.done[sel] = 1; coins = lv.reward; api.record(lv.reward); }
+                else coins = Math.max(2, Math.round(lv.reward * 0.1));   // beating it again still pays a tenth
+                api.give(coins);
+              }
+              persist();
+            } else if (kind === "custom" && !practice && s.t >= 15) { coins = 5; api.give(5); }   // a student level: a small reward, only if it lasted 15 s
+            setTimeout(function () { if (phase === "won" && screen === "play") showDone(coins); }, 900);
           }
         } else if (phase === "dead") {
           deadTimer += dt;
-          if (deadTimer > 0.6) resetRun(practice);
+          if (deadTimer > 0.7) resetRun(practice);
         }
         particles = particles.filter(function (q) {
           q.life -= dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vy -= q.g * dt;
           return q.life > 0;
         });
+        rings = rings.filter(function (r) { r.t += dt; return r.t < 0.5; });
         if (shake > 0) shake = Math.max(0, shake - dt);
-        if (flash > 0) flash = Math.max(0, flash - dt * 3);
+        squash *= Math.pow(0.0008, dt);                        // springs back in about a quarter second
+        var leadWant = s.speed > lv.speed * 1.1 ? 0.21 : 0.27;  // look further ahead after a speed portal
+        camLead += (leadWant - camLead) * Math.min(1, dt * 2.5);
       }
       draw();
+      var pc = Math.floor(Math.min(1, s.x / lv.end) * 100);
+      if (pc !== shownPct) { shownPct = pc; pfill.style.width = pc + "%"; plab.textContent = pc + "%"; }
     }
 
     var cw = 0, ch = 0;
     function fit() {
-      var r = wrap.getBoundingClientRect();
-      var dpr = Math.min(2, window.devicePixelRatio || 1);
+      var r = playScr.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
       var w = Math.max(320, Math.round(r.width * dpr)), hh = Math.max(180, Math.round(r.height * dpr));
       if (w !== cw || hh !== ch) { cw = canvas.width = w; ch = canvas.height = hh; }
     }
-
     function shade(hex, f) {
       var n = parseInt(hex.slice(1), 16);
       function c(v) { return Math.max(0, Math.min(255, Math.round(v * f))); }
       return "rgb(" + c(n >> 16) + "," + c((n >> 8) & 255) + "," + c(n & 255) + ")";
     }
-
+    function rgba(hex, a) { var n = parseInt(hex.slice(1), 16); return "rgba(" + (n >> 16) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + a + ")"; }
+    function hash(n) { var v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); }
     function cubeShape(c, S2, col) {
       c.fillStyle = col; c.fillRect(-S2 / 2, -S2 / 2, S2, S2);
       c.fillStyle = "#22e5ff"; c.fillRect(-S2 * 0.34, -S2 * 0.34, S2 * 0.68, S2 * 0.68);
@@ -601,45 +1084,61 @@
 
     function draw() {
       fit();
-      var p = lv.pal, S = ch / 10.9;
-      var px = 0.27 * cw;
-      var shown = s;
+      var shown = s, p = palAt(lv, shown.x), S = ch / 12.4, px = camLead * cw;   // 12.4 rows tall: the whole corridor plus some ground, not zoomed in
       camX = shown.x - px / S;
       var ox = shake > 0 ? (Math.random() - 0.5) * shake * 40 : 0, oy = shake > 0 ? (Math.random() - 0.5) * shake * 40 : 0;
       ctx.save();
       ctx.translate(ox, oy);
       function X(x) { return (x - camX) * S; }
-      function Y(y) { return (9.4 - y) * S; }
-
+      function Y(y) { return (10.4 - y + camY) * S; }   // camY stays 0: the camera does not follow jumps
+      var beat = 0.5 + 0.5 * Math.cos(shown.t * Math.PI * 2 * 2.1), pulse = beat;
       var g = ctx.createLinearGradient(0, 0, 0, ch);
       g.addColorStop(0, p.top); g.addColorStop(1, p.bot);
       ctx.fillStyle = g; ctx.fillRect(-40, -40, cw + 80, ch + 80);
-      var i, k, o;
-      ctx.globalAlpha = 0.07;
-      for (i = 0; i < 9; i++) {
-        var sx = ((i * 7.3 - camX * 0.25) % 66 + 66) % 66 - 6, sz = 2.2 + (i % 3);
-        ctx.fillStyle = p.glow;
-        ctx.fillRect(sx * S, Y(2 + (i * 1.7) % 6), sz * S, sz * S);
+      var i, k, o, rg;
+      for (i = 0; i < 5; i++) {
+        var lx = ((i * 17.3 - camX * 0.12) % 80 + 80) % 80 - 10, ly = 1.5 + hash(i + 3) * 5, lr = (3 + hash(i) * 3) * S;
+        rg = ctx.createRadialGradient(lx * S, Y(ly), 0, lx * S, Y(ly), lr);
+        rg.addColorStop(0, rgba(p.glow, 0.2 + 0.07 * beat)); rg.addColorStop(1, rgba(p.glow, 0));
+        ctx.fillStyle = rg; ctx.fillRect(lx * S - lr, Y(ly) - lr, lr * 2, lr * 2);
       }
-      ctx.globalAlpha = 0.05;
-      for (i = 0; i < 6; i++) {
-        var tx = ((i * 11.1 - camX * 0.5) % 70 + 70) % 70 - 8;
-        ctx.beginPath(); ctx.moveTo(tx * S, Y(0)); ctx.lineTo((tx + 3) * S, Y(0)); ctx.lineTo((tx + 1.5) * S, Y(3 + i % 3)); ctx.closePath(); ctx.fillStyle = p.block; ctx.fill();
+      for (i = 0; i < 16; i++) {
+        var stx = ((i * 5.3 - camX * 0.05) % 64 + 64) % 64 - 2;
+        ctx.fillStyle = rgba("#ffffff", 0.18 + 0.3 * hash(i + 40) * (0.6 + 0.4 * Math.sin(shown.t * 2 + i)));
+        ctx.fillRect(stx * S, Y(CEIL - 0.4 - hash(i + 7) * 5.5), S * 0.07, S * 0.07);
       }
-      ctx.globalAlpha = 1;
-      var pulse = 0.5;
+      [[0.28, 0.5, 2.6, 6.5], [0.5, 0.8, 1.9, 4.2]].forEach(function (L, li) {
+        var cell = L[2], j0 = Math.floor(camX * L[0] / cell) - 1, j1 = j0 + Math.ceil(cw / (S * cell)) + 3;
+        for (var j = j0; j <= j1; j++) {
+          var hx = j * cell - camX * L[0], hh2 = 1.4 + hash(j * 3 + li * 50) * L[3], ww = cell * (0.55 + hash(j * 7 + li) * 0.4);
+          ctx.fillStyle = rgba(p.ground, L[1] * 0.55 + 0.05); ctx.fillRect(hx * S, Y(hh2), ww * S, hh2 * S + 4);
+          ctx.fillStyle = rgba(p.glow, 0.1 + 0.2 * li);
+          for (var wy = 0.6; wy < hh2 - 0.3; wy += 0.8) if (hash(j * 13 + wy * 5 + li) > 0.62) ctx.fillRect((hx + ww * 0.2) * S, Y(wy + 0.5), S * 0.22, S * 0.28);
+        }
+      });
+      rg = ctx.createLinearGradient(0, ch * 0.5, 0, ch);
+      rg.addColorStop(0, rgba(p.bot, 0)); rg.addColorStop(1, rgba(p.bot, 0.55));
+      ctx.fillStyle = rg; ctx.fillRect(0, ch * 0.5, cw, ch * 0.5);
 
-      // ground (with pits) and ceiling
+      // the attempt counter hangs in the level itself and scrolls away, like a sign at the start
+      ctx.save();
+      ctx.font = "900 " + Math.round(S * 0.85) + "px system-ui, sans-serif"; ctx.textAlign = "left";
+      ctx.fillStyle = "rgba(255,255,255,.9)"; ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = S * 0.12;
+      ctx.fillText("Poging " + attempt, X(startX + 3), Y(5.4));
+      ctx.restore();
+
       var gx0 = camX - 1, gx1 = camX + cw / S + 1, cur = gx0;
       var pl = lv.pits.filter(function (q) { return q.x + q.w > gx0 && q.x < gx1; });
-      ctx.fillStyle = p.ground;
+      var gg = ctx.createLinearGradient(0, Y(0), 0, ch);
+      gg.addColorStop(0, shade(p.ground, 1.9)); gg.addColorStop(0.12, shade(p.ground, 1.25)); gg.addColorStop(1, shade(p.ground, 0.7));
+      ctx.fillStyle = gg;
       pl.forEach(function (q) {
         if (q.x > cur) ctx.fillRect(X(cur), Y(0), (q.x - cur) * S, ch);
         cur = q.x + q.w;
       });
       if (cur < gx1) ctx.fillRect(X(cur), Y(0), (gx1 - cur) * S, ch);
-      ctx.fillRect(-40, -40, cw + 80, Y(CEIL) + 40);
-      ctx.strokeStyle = "rgba(255,255,255,.14)"; ctx.lineWidth = Math.max(1, S * 0.03);
+      ctx.fillStyle = shade(p.ground, 1.1); ctx.fillRect(-40, -40, cw + 80, Y(CEIL) + 40);
+      ctx.strokeStyle = "rgba(255,255,255,.12)"; ctx.lineWidth = Math.max(1, S * 0.03);
       ctx.beginPath();
       for (var tx0 = Math.floor(gx0); tx0 < gx1; tx0++) {
         var inP = pl.some(function (q) { return tx0 > q.x && tx0 < q.x + q.w; });
@@ -647,22 +1146,33 @@
       }
       ctx.moveTo(0, Y(-0.35)); ctx.lineTo(cw, Y(-0.35));
       ctx.stroke();
-      ctx.strokeStyle = p.line; ctx.lineWidth = Math.max(2, S * 0.07); ctx.beginPath();
+      ctx.save(); ctx.shadowColor = p.glow; ctx.shadowBlur = S * (0.25 + (reduced ? 0.2 : 0.55 * beat * beat));
+      ctx.strokeStyle = p.line; ctx.lineWidth = Math.max(2, S * (0.06 + (reduced ? 0 : 0.03 * beat))); ctx.beginPath();
       cur = gx0;
       pl.forEach(function (q) { if (q.x > cur) { ctx.moveTo(X(cur), Y(0)); ctx.lineTo(X(q.x), Y(0)); } cur = q.x + q.w; });
       if (cur < gx1) { ctx.moveTo(X(cur), Y(0)); ctx.lineTo(X(gx1), Y(0)); }
       ctx.moveTo(0, Y(CEIL)); ctx.lineTo(cw, Y(CEIL));
-      ctx.stroke(); for (k = 0; k < lv.blocks.length; k++) {
+      ctx.stroke(); ctx.restore();
+      var blockBody = shade(p.ground, 1.45);
+      for (k = 0; k < lv.blocks.length; k++) {
         o = lv.blocks[k];
         if (o.x1 < gx0) continue;
         if (o.x > gx1) break;
         var bx = X(o.x), bw = o.w * S, by = Y(o.y1), bh = o.h * S;
-        ctx.fillStyle = "#000"; ctx.fillRect(bx, by, bw, bh);
+        ctx.fillStyle = blockBody; ctx.fillRect(bx, by, bw, bh);
+        if (o.half) {
+          ctx.fillStyle = "rgba(255,255,255,.2)"; ctx.fillRect(bx + 1, by + 1, bw - 2, S * 0.07);
+          ctx.strokeStyle = p.line; ctx.lineWidth = Math.max(2, S * 0.06); ctx.strokeRect(bx + 1, by + 1, bw - 2, bh - 2);
+          continue;
+        }
         for (var cx = 0; cx < o.w; cx++) for (var cy = 0; cy < o.h; cy++) {
+          var cxp = bx + cx * S, cyp = by + cy * S;
+          ctx.fillStyle = rgba(p.glow, 0.13); ctx.fillRect(cxp + S * 0.14, cyp + S * 0.14, S * 0.72, S * 0.72);
+          ctx.fillStyle = "rgba(255,255,255,.2)"; ctx.fillRect(cxp + 1, cyp + 1, S - 2, S * 0.09);
           ctx.strokeStyle = p.line; ctx.lineWidth = Math.max(2, S * 0.06);
-          ctx.strokeRect(bx + cx * S + 1, by + cy * S + 1, S - 2, S - 2);
-          ctx.strokeStyle = "rgba(255,255,255,.28)"; ctx.lineWidth = Math.max(1, S * 0.03);
-          ctx.strokeRect(bx + cx * S + S * 0.2, by + cy * S + S * 0.2, S * 0.6, S * 0.6);
+          ctx.strokeRect(cxp + 1, cyp + 1, S - 2, S - 2);
+          ctx.strokeStyle = rgba(p.glow, 0.55); ctx.lineWidth = Math.max(1, S * 0.03);
+          ctx.strokeRect(cxp + S * 0.14, cyp + S * 0.14, S * 0.72, S * 0.72);
         }
       }
       for (k = 0; k < lv.spikes.length; k++) {
@@ -671,39 +1181,64 @@
         if (o.x > gx1) break;
         var sx0 = X(o.x), yb = o.up ? Y(o.y) : Y(o.y + 1), dirS = o.up ? -1 : 1;
         ctx.beginPath(); ctx.moveTo(sx0 + S * 0.05, yb); ctx.lineTo(sx0 + S * 0.5, yb + dirS * S * 0.9); ctx.lineTo(sx0 + S * 0.95, yb); ctx.closePath();
-        ctx.fillStyle = "#000"; ctx.fill();
-        ctx.strokeStyle = p.line; ctx.lineWidth = Math.max(2, S * 0.07); ctx.lineJoin = "round"; ctx.stroke(); }
+        var sg = ctx.createLinearGradient(0, yb, 0, yb + dirS * S * 0.9);
+        sg.addColorStop(0, "#05060c"); sg.addColorStop(1, shade(p.ground, 0.9));
+        ctx.fillStyle = sg; ctx.fill();
+        ctx.save(); ctx.shadowColor = p.glow; ctx.shadowBlur = S * 0.18;
+        ctx.strokeStyle = p.line; ctx.lineWidth = Math.max(2, S * 0.07); ctx.lineJoin = "round"; ctx.stroke(); ctx.restore();
+        ctx.beginPath(); ctx.moveTo(sx0 + S * 0.3, yb - dirS * S * 0.02); ctx.lineTo(sx0 + S * 0.5, yb + dirS * S * 0.5); ctx.lineTo(sx0 + S * 0.7, yb - dirS * S * 0.02); ctx.closePath();
+        ctx.fillStyle = rgba(p.glow, 0.28); ctx.fill();
+      }
       for (k = 0; k < lv.pads.length; k++) {
         o = lv.pads[k];
         if (o.x + 1 < gx0) continue;
         if (o.x > gx1) break;
+        ctx.save(); ctx.shadowColor = "#ffe14a"; ctx.shadowBlur = S * 0.45;
         if (o.t === "pad") {
-          ctx.fillStyle = "#ffe14a"; ctx.fillRect(X(o.x) + S * 0.1, Y(o.y + 0.22), S * 0.8, S * 0.22); } else {
-          ctx.strokeStyle = "#ffe14a"; ctx.lineWidth = S * 0.08; ctx.beginPath(); ctx.arc(X(o.x) + S * 0.5, Y(o.y + 0.5), S * (0.3 + 0.04 * pulse), 0, 7); ctx.stroke();
-          ctx.fillStyle = "rgba(255,225,74,.35)"; ctx.fill(); }
+          ctx.fillStyle = "#ffe14a"; ctx.beginPath(); ctx.moveTo(X(o.x) + S * 0.08, Y(o.y)); ctx.lineTo(X(o.x) + S * 0.92, Y(o.y)); ctx.lineTo(X(o.x) + S * 0.8, Y(o.y + 0.26)); ctx.lineTo(X(o.x) + S * 0.2, Y(o.y + 0.26)); ctx.closePath(); ctx.fill();
+          ctx.strokeStyle = "#fff"; ctx.lineWidth = S * 0.04; ctx.beginPath(); ctx.moveTo(X(o.x) + S * 0.3, Y(o.y + 0.5 + 0.1 * beat)); ctx.lineTo(X(o.x) + S * 0.5, Y(o.y + 0.7 + 0.1 * beat)); ctx.lineTo(X(o.x) + S * 0.7, Y(o.y + 0.5 + 0.1 * beat)); ctx.stroke();
+        } else {
+          rg = ctx.createRadialGradient(X(o.x) + S * 0.5, Y(o.y + 0.5), 0, X(o.x) + S * 0.5, Y(o.y + 0.5), S * 0.4);
+          rg.addColorStop(0, "rgba(255,240,150,.9)"); rg.addColorStop(1, "rgba(255,225,74,.15)");
+          ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(X(o.x) + S * 0.5, Y(o.y + 0.5), S * (0.3 + 0.04 * pulse), 0, 7); ctx.fill();
+          ctx.strokeStyle = "#ffe14a"; ctx.lineWidth = S * 0.08; ctx.stroke();
+        }
+        ctx.restore();
       }
       var PCOL = { cube: "#5dff8a", ship: "#ff62d6", ball: "#ff9a3d", "g-": "#4ab3ff", "g+": "#ffe14a", fast: "#ff4a4a", slow: "#8a8a8a" };
       for (k = 0; k < lv.portals.length; k++) {
         o = lv.portals[k];
         if (o.x + 1 < gx0) continue;
         if (o.x > gx1) break;
-        var pc = PCOL[o.k] || "#fff", cyy = o.k === "g-" || o.k === "g+" ? 4.6 : 2;
-        ctx.strokeStyle = pc; ctx.lineWidth = S * 0.14; ctx.beginPath(); ctx.ellipse(X(o.x) + S * 0.5, Y(cyy), S * 0.35, S * 1.5, 0, 0, 7); ctx.stroke();
-        ctx.fillStyle = pc; ctx.globalAlpha = 0.18; ctx.fill(); ctx.globalAlpha = 1; }
+        var pc = PCOL[o.k] || "#fff", cyy = o.k === "g-" || o.k === "g+" ? 4.6 : 2, pcx = X(o.x) + S * 0.5;
+        rg = ctx.createLinearGradient(pcx - S * 0.35, 0, pcx + S * 0.35, 0);
+        rg.addColorStop(0, rgba(pc, 0.05)); rg.addColorStop(0.5, rgba(pc, 0.38)); rg.addColorStop(1, rgba(pc, 0.05));
+        ctx.fillStyle = rg; ctx.beginPath(); ctx.ellipse(pcx, Y(cyy), S * 0.35, S * 1.5, 0, 0, 7); ctx.fill();
+        ctx.save(); ctx.shadowColor = pc; ctx.shadowBlur = S * 0.55;
+        ctx.strokeStyle = pc; ctx.lineWidth = S * 0.14; ctx.beginPath(); ctx.ellipse(pcx, Y(cyy), S * 0.35, S * 1.5, 0, 0, 7); ctx.stroke(); ctx.restore();
+        ctx.strokeStyle = rgba("#ffffff", 0.55); ctx.lineWidth = S * 0.04; ctx.beginPath(); ctx.ellipse(pcx, Y(cyy), S * 0.2, S * (1.15 + 0.1 * beat), 0, 0, 7); ctx.stroke();
+      }
       checkpoints.forEach(function (c) {
         ctx.fillStyle = "#7dffb2";
         var cx2 = X(c.x) + S * 0.5, cy2 = Y(c.y + 1.4);
         ctx.beginPath(); ctx.moveTo(cx2, cy2 - S * 0.3); ctx.lineTo(cx2 + S * 0.22, cy2); ctx.lineTo(cx2, cy2 + S * 0.3); ctx.lineTo(cx2 - S * 0.22, cy2); ctx.closePath(); ctx.fill();
       });
       var fx = X(lv.end - 4);
+      ctx.save(); ctx.shadowColor = "#fff"; ctx.shadowBlur = S * 0.4;
       for (var fy = 0; fy < 12; fy++) {
         ctx.fillStyle = fy % 2 ? "#fff" : "#111"; ctx.fillRect(fx, Y(CEIL) + fy * S * 0.75, S * 0.4, S * 0.75);
         ctx.fillStyle = fy % 2 ? "#111" : "#fff"; ctx.fillRect(fx + S * 0.4, Y(CEIL) + fy * S * 0.75, S * 0.4, S * 0.75);
       }
+      ctx.restore();
 
       particles.forEach(function (q) {
         ctx.globalAlpha = Math.max(0, Math.min(1, q.life / Math.max(0.2, q.max * 0.6)));
         ctx.fillStyle = q.c; ctx.fillRect(X(q.x) - q.r * S, Y(q.y) - q.r * S, q.r * 2 * S, q.r * 2 * S);
+      });
+      rings.forEach(function (r) {
+        ctx.globalAlpha = Math.max(0, 1 - r.t / 0.5);
+        ctx.strokeStyle = "#ffffff"; ctx.lineWidth = S * 0.12 * (1 - r.t);
+        ctx.beginPath(); ctx.arc(X(r.x), Y(r.y), S * (0.4 + r.t * 6), 0, 7); ctx.stroke();
       });
       ctx.globalAlpha = 1;
 
@@ -711,6 +1246,8 @@
         ctx.save();
         ctx.translate(X(shown.x) + S / 2, Y(shown.y + 1) + S / 2);
         if (shown.mode === "cube") {
+          var sq = squash * 0.22;
+          ctx.translate(0, S / 2 * shown.dir); ctx.scale(1 + sq, 1 - sq); ctx.translate(0, -S / 2 * shown.dir);
           ctx.rotate(shown.grounded ? Math.round(shown.rot / (Math.PI / 2)) * (Math.PI / 2) : shown.rot);
           cubeShape(ctx, S, "#7dff1f");
         } else if (shown.mode === "ship") {
@@ -725,32 +1262,576 @@
         ctx.restore();
       }
       ctx.restore();
-      if (flash > 0) { ctx.fillStyle = "rgba(255,255,255," + flash * 0.25 + ")"; ctx.fillRect(0, 0, cw, ch); }
-
-      var pct2 = Math.min(1, shown.x / lv.end);
-      var bw2 = cw * 0.5, bx2 = (cw - bw2) / 2, by2 = S * 0.18;
-      ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fillRect(bx2, by2, bw2, S * 0.2);
-      ctx.fillStyle = "#7dff1f"; ctx.fillRect(bx2, by2, bw2 * pct2, S * 0.2);
-      ctx.fillStyle = "#fff"; ctx.font = "800 " + Math.round(S * 0.38) + "px system-ui, sans-serif"; ctx.textAlign = "center";
-      ctx.fillText(Math.floor(pct2 * 100) + "%", cw / 2, by2 + S * 0.62);
-      ctx.textAlign = "left"; ctx.font = "700 " + Math.round(S * 0.3) + "px system-ui, sans-serif"; ctx.globalAlpha = 0.85;
-      ctx.fillText("Poging " + attempt + (practice ? " · oefenen" : ""), S * 0.3, S * 0.5);
-      ctx.globalAlpha = 1;
-      if (paused) {
-        ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(0, 0, cw, ch);
-        ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.font = "900 " + Math.round(S * 1.1) + "px system-ui, sans-serif"; ctx.fillText("Pauze", cw / 2, ch / 2);
-      }
     }
 
+    /* ================= editor ================= */
+    var ROWS = 9, CELL = 30, gH = 300;
+    var edScr = h("div", "cd-scr cd-ed");
+    var etop = h("div", "cd-etop");
+    var eBack = ibtn("cd-b", "left", "Terug naar de levels", "Levels");
+    var nameIn = h("input");
+    nameIn.type = "text"; nameIn.maxLength = 40; nameIn.placeholder = "Naam van je level";
+    nameIn.setAttribute("aria-label", "Naam van je level");
+    var palSel = h("select");
+    palSel.setAttribute("aria-label", "Startkleur");
+    PALS.forEach(function (p, i) { var o = h("option", null, "Startkleur " + (i + 1)); o.value = String(i); palSel.appendChild(o); });
+    var undoB = ibtn("cd-b cd-b--ico", "undo", "Ongedaan maken (Ctrl+Z)"), redoB = ibtn("cd-b cd-b--ico", "redo", "Opnieuw doen (Ctrl+Y)");
+    var saveB = ibtn("cd-b", "save", "Opslaan op dit toestel", "Opslaan"), loadB = ibtn("cd-b", "folder", "Een opgeslagen level laden", "Laden");
+    var checkB = ibtn("cd-b", "check", "Controleren of het haalbaar is", "Haalbaar?"), upB = ibtn("cd-b", "upload", "Uploaden naar het forum", "Uploaden");
+    var testB = ibtn("cd-b cd-b--go", "play", "Testen vanaf de camera", "Testen");
+    etop.append(eBack, nameIn, palSel, h("div", "cd-sp"), undoB, redoB, h("div", "cd-sep"), saveB, loadB, h("div", "cd-sep"), checkB, upB, testB);
+    var ecv = h("div", "cd-ecv"), ec = h("canvas"), emsgEl = h("div", "cd-emsg");
+    ec.tabIndex = 0;
+    ec.setAttribute("aria-label", "Raster van het level");
+    ecv.append(ec, emsgEl);
+    var ebar = h("div", "cd-ebar"), modes = h("div", "cd-modes"), pane = h("div", "cd-pane"), eside = h("div", "cd-side");
+    var emode = "build", page = 0, tool = "b", swipe = false, camC = -1, selObj = null, undo = [], redo = [];
+    var modeBtns = {};
+    [["build", "plus", "Bouwen"], ["edit", "move", "Bewerken"], ["del", "trash", "Wissen"]].forEach(function (m) {
+      var b = ibtn("cd-b", m[1], m[2], m[2]);
+      b.addEventListener("click", function () { emode = m[0]; selObj = null; paintPane(); paintGrid(); });
+      modeBtns[m[0]] = b;
+      modes.appendChild(b);
+    });
+    var swipeB = ibtn("cd-b", "swipe", "Vegen: plaatsen of wissen terwijl je sleept (anders schuift slepen de camera)", "Vegen");
+    var panRow = h("div", "cd-row"), panL = ibtn("cd-b cd-b--ico", "left", "Camera naar links"), panR = ibtn("cd-b cd-b--ico", "right", "Camera naar rechts");
+    panRow.append(panL, panR);
+    eside.append(swipeB, panRow);
+    ebar.append(modes, pane, eside);
+    var eov = h("div", "cd-ov");
+    eov.hidden = true;
+    edScr.append(etop, ecv, ebar, eov);
+    edScr.hidden = true;
+    playScr.hidden = true;
+    root.appendChild(edScr);
+
+    var PAGES = [["Blokken", ["b", "h"]], ["Spikes", ["s", "d", "t"]], ["Springen", ["p", "o"]], ["Stukken", ["@trap", "@spikes", "@pilaar", "@padsprong", "@brug"]],
+      ["Portalen", ["C", "S", "B", "U", "N", "F", "W"]], ["Kleuren", ["K0", "K1", "K2", "K3", "K4", "K5"]]];
+    /* Ready-made pieces: [column offset, row offset, object]; placed with the clicked cell as bottom left. */
+    var PIECES = {
+      "@trap": [[0, 0, "b"], [1, 0, "b"], [1, 1, "b"], [2, 0, "b"], [2, 1, "b"], [2, 2, "b"]],
+      "@spikes": [[0, 0, "s"], [1, 0, "s"], [2, 0, "s"]],
+      "@pilaar": [[0, 0, "b"], [0, 1, "b"], [0, 2, "b"]],
+      "@padsprong": [[0, 0, "p"], [2, 0, "s"], [3, 0, "s"], [4, 0, "s"]],
+      "@brug": [[0, 2, "h"], [1, 2, "h"], [2, 2, "h"], [3, 2, "h"], [1, 0, "s"], [2, 0, "s"]],
+    };
+    var PIECE_NAME = { "@trap": "Trap", "@spikes": "3 spikes", "@pilaar": "Pilaar", "@padsprong": "Pad-sprong", "@brug": "Brug" };
+    var ITEM_NAME = { b: "Blok", h: "Halve blok", s: "Spike", d: "Plafond", t: "Put", p: "Pad", o: "Orb", C: "Kubus", S: "Schip", B: "Bal", U: "Omlaag", N: "Omhoog", F: "Sneller", W: "Normaal" };
+    var PCOL = { C: "#5dff8a", S: "#ff62d6", B: "#ff9a3d", U: "#4ab3ff", N: "#ffe14a", F: "#ff4a4a", W: "#aaaaaa" };
+    function itemName(c) { return c.charAt(0) === "K" ? "Kleur " + (+c.charAt(1) + 1) : c.charAt(0) === "@" ? PIECE_NAME[c] : ITEM_NAME[c]; }
+
+    function emsg(t, bad) { emsgEl.textContent = t; emsgEl.setAttribute("data-bad", bad ? "1" : "0"); }
+    function count() { return Object.keys(draft.o).length + Object.keys(draft.k).length; }
+    function draftText() {
+      return Object.keys(draft.o).map(function (k) { return draft.o[k] + k; })
+        .concat(Object.keys(draft.k).map(function (x) { return "K" + x + "," + draft.k[x]; })).join(";");
+    }
+    function draftData() { var o = draftText(); return { v: /(^|;)[hK]/.test(o) ? 3 : 2, o: o, p: draft.p }; }
+    function loadDraft(v) {
+      draft.o = {}; draft.k = {};
+      if (!v) return;
+      Object.keys(v.o || {}).slice(0, MAX_OBJ).forEach(function (k) {
+        var m = /^(\d{1,3}),(\d)$/.exec(k), c = v.o[k];
+        if (m && typeof c === "string" && c !== "K" && TOKEN_RX.test(c + k)) draft.o[k] = c;
+      });
+      Object.keys(v.k || {}).forEach(function (x) {
+        var n = v.k[x];
+        if (/^\d{1,3}$/.test(x) && +x < MAX_COLS && n === Math.floor(n) && n >= 0 && n < PALS.length) draft.k[x] = n;
+      });
+      draft.p = Math.abs(Math.floor(Number(v.p))) % PALS.length || 0;
+      draft.name = String(v.name || "").slice(0, 40);
+      nameIn.value = draft.name;
+      palSel.value = String(draft.p);
+    }
+    function saveDraft() { draft.name = nameIn.value.slice(0, 40); draft.p = Number(palSel.value) || 0; persist(); }
+    function snap() { return JSON.stringify({ o: draft.o, k: draft.k }); }
+    function pushUndo() { undo.push(snap()); if (undo.length > 80) undo.shift(); }
+    function restore(t) { var v = JSON.parse(t); draft.o = v.o; draft.k = v.k; selObj = null; saveDraft(); paintGrid(); paintPane(); }
+    function doUndo() { if (undo.length) { redo.push(snap()); restore(undo.pop()); } }
+    function doRedo() { if (redo.length) { undo.push(snap()); restore(redo.pop()); } }
+
+    /** One object in a cell of size C at (px, py) (top left). Shared by the grid and the toolbar icons. */
+    function drawCell(c, code, px, py, C) {
+      c.lineJoin = "round";
+      if (code === "b" || code === "h") {
+        var top = code === "h" ? py + C / 2 : py, hh = code === "h" ? C / 2 : C;
+        c.fillStyle = "#000"; c.fillRect(px, top, C, hh);
+        c.strokeStyle = "#fff"; c.lineWidth = Math.max(1.5, C * 0.07); c.strokeRect(px + 2, top + 2, C - 4, hh - 4);
+      } else if (code === "s" || code === "d") {
+        c.beginPath();
+        if (code === "s") { c.moveTo(px + 3, py + C); c.lineTo(px + C / 2, py + 3); c.lineTo(px + C - 3, py + C); }
+        else { c.moveTo(px + 3, py); c.lineTo(px + C / 2, py + C - 3); c.lineTo(px + C - 3, py); }
+        c.closePath(); c.fillStyle = "#000"; c.fill(); c.strokeStyle = "#fff"; c.lineWidth = Math.max(1.5, C * 0.07); c.stroke();
+      } else if (code === "p") { c.fillStyle = "#ffe14a"; c.fillRect(px + 3, py + C * 0.72, C - 6, C * 0.26); }
+      else if (code === "o") { c.strokeStyle = "#ffe14a"; c.lineWidth = Math.max(2, C * 0.1); c.beginPath(); c.arc(px + C / 2, py + C / 2, C * 0.3, 0, 7); c.stroke(); }
+      else if (code === "t") { c.fillStyle = "#05060c"; c.fillRect(px, py + C * 0.3, C, C * 0.7); c.strokeStyle = "#ff4d6a"; c.lineWidth = 2; c.strokeRect(px + 1, py + C * 0.3, C - 2, C * 0.7 - 1); }
+      else if (PCOL[code]) {
+        c.strokeStyle = PCOL[code]; c.lineWidth = Math.max(2, C * 0.12);
+        c.beginPath(); c.ellipse(px + C / 2, py + C / 2, C * 0.22, C * 0.44, 0, 0, 7); c.stroke();
+      } else if (code.charAt(0) === "K") {
+        var pal = PALS[+code.charAt(1)];
+        c.fillStyle = pal.top; c.beginPath(); c.arc(px + C / 2, py + C / 2, C * 0.36, 0, 7); c.fill();
+        c.fillStyle = pal.ground; c.beginPath(); c.arc(px + C / 2, py + C / 2, C * 0.36, 0, Math.PI); c.fill();
+        c.strokeStyle = "#fff"; c.lineWidth = 2; c.beginPath(); c.arc(px + C / 2, py + C / 2, C * 0.36, 0, 7); c.stroke();
+      }
+    }
+    function itemIcon(code) {
+      var cv = h("canvas");
+      cv.width = cv.height = 64;
+      var c = cv.getContext("2d"), pal = PALS[draft.p] || PALS[0];
+      c.fillStyle = pal.bot; c.beginPath(); c.roundRect ? c.roundRect(0, 0, 64, 64, 10) : c.rect(0, 0, 64, 64); c.fill();
+      if (PIECES[code]) {
+        var ps = PIECES[code], w = 1, hh = 1;
+        ps.forEach(function (q) { w = Math.max(w, q[0] + 1); hh = Math.max(hh, q[1] + 1); });
+        var C = Math.floor(48 / Math.max(w, hh)), ox = (64 - C * w) / 2, oy = (64 + C * hh) / 2;
+        ps.forEach(function (q) { drawCell(c, q[2], ox + q[0] * C, oy - (q[1] + 1) * C, C); });
+      } else drawCell(c, code, 12, 12, 40);
+      return cv;
+    }
+    function paintPane() {
+      pane.textContent = "";
+      Object.keys(modeBtns).forEach(function (k) { modeBtns[k].setAttribute("aria-pressed", k === emode ? "true" : "false"); });
+      swipeB.setAttribute("aria-pressed", swipe ? "true" : "false");
+      swipeB.hidden = emode === "edit";
+      ecv.setAttribute("data-pan", emode === "edit" || !swipe ? "1" : "0");
+      if (emode === "build") {
+        var pages = h("div", "cd-pages");
+        pages.setAttribute("role", "tablist");
+        PAGES.forEach(function (pg, i) {
+          var t = btn("cd-tab", pg[0]);
+          t.setAttribute("role", "tab");
+          t.setAttribute("aria-selected", i === page ? "true" : "false");
+          t.addEventListener("click", function () { page = i; if (pg[1].indexOf(tool) < 0) tool = pg[1][0]; paintPane(); });
+          pages.appendChild(t);
+        });
+        var items = h("div", "cd-items");
+        PAGES[page][1].forEach(function (code) {
+          var b = btn("cd-item");
+          b.append(itemIcon(code), h("span", null, itemName(code)));
+          b.setAttribute("aria-pressed", code === tool ? "true" : "false");
+          b.setAttribute("aria-label", itemName(code));
+          b.addEventListener("click", function () { tool = code; paintPane(); });
+          items.appendChild(b);
+        });
+        pane.append(pages, items);
+      } else if (emode === "edit") {
+        var wrap = h("div", "cd-epane2"), pad = h("div", "cd-pad");
+        [null, ["up", 0, 1], null, ["left", -1, 0], "del", ["right", 1, 0], null, ["down", 0, -1], null].forEach(function (d) {
+          if (!d) { pad.appendChild(h("span")); return; }
+          var b = d === "del" ? ibtn("cd-b cd-b--ico", "trash", "Selectie wissen (Delete)") : ibtn("cd-b cd-b--ico", d[0], "Verplaatsen");
+          b.disabled = !selObj;
+          b.addEventListener("click", function () { if (d === "del") delSel(); else moveSel(d[1], d[2]); });
+          pad.appendChild(b);
+        });
+        wrap.append(pad, h("div", "cd-txt", selObj ? "Geselecteerd: " + selName() + ". Verplaats met de knoppen of de pijltjes, Delete wist." : "Tik op een onderdeel om het te selecteren. Slepen schuift de camera."));
+        pane.appendChild(wrap);
+      } else {
+        var clr = ibtn("cd-b", "trash", "Alles wissen", "Alles wissen");
+        clr.addEventListener("click", function () {
+          if (!count()) return;
+          pushUndo(); draft.o = {}; draft.k = {}; redo = []; saveDraft(); paintGrid();
+          emsg("Alles gewist. Met Ongedaan maken haal je het terug.");
+        });
+        pane.append(h("div", "cd-txt", swipe ? "Tik of veeg over onderdelen om ze te wissen. Rechtermuisknop wist ook in Bouwen." : "Tik op een onderdeel om het te wissen. Zet Vegen aan om over meerdere te vegen."), clr);
+      }
+    }
+    function selName() {
+      if (!selObj) return "";
+      if (selObj.k !== undefined) return "kleur " + (draft.k[selObj.k] + 1) + " (kolom " + selObj.k + ")";
+      return (itemName(draft.o[selObj.key]) || "?").toLowerCase() + " (kolom " + selObj.key.split(",")[0] + ")";
+    }
+
+    function startCol() { return Math.max(0, Math.floor(camC) + 1); }
+    function paintGrid() {
+      if (screen !== "ed") return;
+      var r = ecv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+      var W = Math.max(200, Math.round(r.width)), H = Math.max(160, Math.round(r.height));
+      if (ec.width !== Math.round(W * dpr) || ec.height !== Math.round(H * dpr)) { ec.width = Math.round(W * dpr); ec.height = Math.round(H * dpr); }
+      gH = H;
+      CELL = Math.max(18, Math.floor(H / (ROWS + 1.6)));
+      var c = ec.getContext("2d"), pal = PALS[draft.p] || PALS[0], base = H - CELL;
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      var g = c.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, pal.top); g.addColorStop(1, pal.bot);
+      c.fillStyle = g; c.fillRect(0, 0, W, H);
+      c.fillStyle = pal.ground; c.fillRect(0, base, W, CELL);
+      var c0 = Math.floor(camC), cols = Math.ceil(W / CELL) + 2, col, row, code, px, py, i;
+      function XC(x) { return (x - camC) * CELL; }
+      c.lineWidth = 1; c.font = "700 11px system-ui, sans-serif"; c.textAlign = "left";
+      for (col = c0; col < c0 + cols; col++) {
+        px = Math.round(XC(col)) + 0.5;
+        c.strokeStyle = col % 10 === 0 ? "rgba(255,255,255,.5)" : "rgba(255,255,255,.13)";
+        c.beginPath(); c.moveTo(px, 0); c.lineTo(px, H); c.stroke();
+        if (col % 10 === 0 && col >= 0) { c.fillStyle = "#fff"; c.fillText(String(col), px + 3, 13); }
+      }
+      for (i = 0; i <= ROWS; i++) { c.strokeStyle = "rgba(255,255,255,.13)"; c.beginPath(); c.moveTo(0, base - i * CELL + 0.5); c.lineTo(W, base - i * CELL + 0.5); c.stroke(); }
+      c.strokeStyle = "#fff"; c.lineWidth = 3; c.beginPath(); c.moveTo(0, base); c.lineTo(W, base); c.stroke();
+      if (camC < 0) { c.fillStyle = "rgba(0,0,0,.35)"; c.fillRect(0, 0, XC(0), H); }
+      // where Testen starts
+      var sc = startCol(), sx = XC(sc <= 1 ? 0 : sc);
+      c.strokeStyle = "#7dff1f"; c.lineWidth = 2; c.setLineDash([6, 5]); c.beginPath(); c.moveTo(sx, 18); c.lineTo(sx, base); c.stroke(); c.setLineDash([]);
+      c.fillStyle = "#7dff1f"; c.fillText("Start", sx + 4, 28);
+      for (col = Math.max(0, c0); col < c0 + cols; col++) {
+        px = XC(col);
+        code = draft.o[col + "," + COLUMN_ROW];
+        if (code === "t") { c.fillStyle = "#05060c"; c.fillRect(px, base, CELL, CELL); c.strokeStyle = "#ff4d6a"; c.lineWidth = 2; c.strokeRect(px + 1, base + 1, CELL - 2, CELL - 2); }
+        else if (code) {
+          c.fillStyle = PCOL[code]; c.globalAlpha = 0.22; c.fillRect(px + 2, base - ROWS * CELL, CELL - 4, ROWS * CELL); c.globalAlpha = 1;
+          c.fillRect(px + CELL / 2 - 2, base - ROWS * CELL, 4, ROWS * CELL);
+          c.fillStyle = "#fff"; c.textAlign = "center"; c.fillText(ITEM_NAME[code], px + CELL / 2, base + CELL * 0.65); c.textAlign = "left";
+        }
+        if (draft.k[col] !== undefined) {
+          var kp = PALS[draft.k[col]];
+          c.strokeStyle = kp.glow; c.lineWidth = 2; c.setLineDash([3, 4]); c.beginPath(); c.moveTo(px + 1, base - ROWS * CELL); c.lineTo(px + 1, base); c.stroke(); c.setLineDash([]);
+          drawCell(c, "K" + draft.k[col], px - CELL * 0.35, base - ROWS * CELL - CELL * 0.6, CELL * 0.7);
+        }
+        for (row = 0; row < ROWS; row++) {
+          code = draft.o[col + "," + row];
+          if (code) drawCell(c, code, px, base - (row + 1) * CELL, CELL);
+        }
+      }
+      if (selObj) {
+        var bx, by, bw = CELL, bh = CELL;
+        if (selObj.k !== undefined) { bx = XC(+selObj.k) - CELL * 0.4; by = base - ROWS * CELL - CELL * 0.65; bw = bh = CELL * 0.8; }
+        else {
+          var m = selObj.key.split(",");
+          bx = XC(+m[0]);
+          if (+m[1] === COLUMN_ROW) { by = draft.o[selObj.key] === "t" ? base : base - ROWS * CELL; bh = draft.o[selObj.key] === "t" ? CELL : ROWS * CELL; }
+          else by = base - (+m[1] + 1) * CELL;
+        }
+        c.strokeStyle = "#ffd23d"; c.lineWidth = 3; c.strokeRect(bx - 1, by - 1, bw + 2, bh + 2);
+      }
+      if (hover && !drag) {
+        if (emode === "build") {
+          c.globalAlpha = 0.45;
+          if (PIECES[tool] || !(tool === "t" || PORTAL_CODE[tool] || tool.charAt(0) === "K")) {
+            if (!hover.ground && hover.row >= 0 && hover.row < ROWS) {
+              (PIECES[tool] || [[0, 0, tool]]).forEach(function (q) {
+                if (hover.row + q[1] < ROWS) drawCell(c, q[2], XC(hover.x + q[0]), base - (hover.row + q[1] + 1) * CELL, CELL);
+              });
+            }
+          } else { c.fillStyle = "#fff"; c.fillRect(XC(hover.x), base - ROWS * CELL, CELL, ROWS * CELL + (tool === "t" ? CELL : 0)); }
+          c.globalAlpha = 1;
+          // how far a jump from this spot goes (cube physics, normal speed)
+          if (!hover.ground && hover.row >= 0 && hover.row < ROWS && tool.charAt(0) !== "K" && !PORTAL_CODE[tool]) {
+            var x0 = XC(hover.x + 0.5), y0 = base - hover.row * CELL, tAir = 2 * V0 / G;
+            c.strokeStyle = "rgba(255,255,255,.75)"; c.lineWidth = 2; c.setLineDash([4, 5]); c.beginPath();
+            for (var st = 0; st <= 24; st++) {
+              var tt = tAir * st / 24, ax = x0 + SPEED * tt * CELL, ay = y0 - (V0 * tt - G * tt * tt / 2) * CELL;
+              if (st) c.lineTo(ax, ay); else c.moveTo(ax, ay);
+            }
+            c.stroke(); c.setLineDash([]);
+            c.fillStyle = "rgba(255,255,255,.85)"; c.textAlign = "center";
+            c.fillText("sprong", x0 + SPEED * tAir / 2 * CELL, y0 - (V0 * V0 / (2 * G)) * CELL - 6); c.textAlign = "left";
+          }
+        } else {
+          var ho = objAt(hover);
+          if (ho && ho.key) {
+            var hm = ho.key.split(","), hx = XC(+hm[0]), col1 = +hm[1] === COLUMN_ROW;
+            var hy = col1 ? (draft.o[ho.key] === "t" ? base : base - ROWS * CELL) : base - (+hm[1] + 1) * CELL, hh2 = col1 ? (draft.o[ho.key] === "t" ? CELL : ROWS * CELL) : CELL;
+            c.strokeStyle = emode === "del" ? "#ff4d6a" : "rgba(255,210,61,.8)"; c.lineWidth = 2; c.strokeRect(hx + 1, hy + 1, CELL - 2, hh2 - 2);
+          }
+        }
+      }
+      pops.forEach(function (q) {
+        var a = (performance.now() - q.t) / 220, r = CELL * (0.5 + a * 0.5);
+        c.strokeStyle = "rgba(255,255,255," + (1 - a) + ")"; c.lineWidth = 3 * (1 - a) + 1;
+        c.strokeRect(XC(q.x) + CELL / 2 - r, (q.row < 0 ? base + CELL / 2 : base - (q.row + 0.5) * CELL) - r, r * 2, r * 2);
+      });
+      undoB.disabled = !undo.length;
+      redoB.disabled = !redo.length;
+    }
+    function cellAt(e) {
+      var r = ec.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, base = gH - CELL;
+      return { x: Math.floor(x / CELL + camC), row: Math.floor((base - y) / CELL), ground: y >= base };
+    }
+    function place(cell) {
+      if (cell.x < 0 || cell.x >= MAX_COLS) return false;
+      if (PIECES[tool]) {
+        if (cell.ground || cell.row < 0) return false;
+        var parts = PIECES[tool], free = 0;
+        for (var pi = 0; pi < parts.length; pi++) {
+          var px = cell.x + parts[pi][0], pr = cell.row + parts[pi][1];
+          if (px >= MAX_COLS || pr >= ROWS) { emsg("Dit stuk past hier niet.", true); return false; }
+          if (!draft.o[px + "," + pr]) free++;
+        }
+        if (count() + free > MAX_OBJ) { emsg("Maximaal " + MAX_OBJ + " onderdelen.", true); return false; }
+        parts.forEach(function (q) { draft.o[(cell.x + q[0]) + "," + (cell.row + q[1])] = q[2]; });
+        return true;
+      }
+      if (tool.charAt(0) === "K") { if (draft.k[cell.x] === +tool.charAt(1)) return false; draft.k[cell.x] = +tool.charAt(1); return true; }
+      if (tool === "t" || PORTAL_CODE[tool]) { if (draft.o[cell.x + "," + COLUMN_ROW] === tool) return false; draft.o[cell.x + "," + COLUMN_ROW] = tool; return true; }
+      if (cell.ground || cell.row < 0 || cell.row >= ROWS) return false;
+      var key = cell.x + "," + cell.row;
+      if (draft.o[key] === tool) return false;
+      if (!draft.o[key] && count() >= MAX_OBJ) { emsg("Maximaal " + MAX_OBJ + " onderdelen.", true); return false; }
+      draft.o[key] = tool;
+      return true;
+    }
+    /** What a tap on this cell means: the object in the cell, else the column object (pit or portal), else the colour trigger. */
+    function objAt(cell) {
+      if (cell.x < 0) return null;
+      var key = cell.x + "," + cell.row;
+      if (!cell.ground && cell.row >= 0 && cell.row < ROWS && draft.o[key]) return { key: key };
+      if (draft.o[cell.x + "," + COLUMN_ROW]) return { key: cell.x + "," + COLUMN_ROW };
+      if (draft.k[cell.x] !== undefined) return { k: cell.x };
+      return null;
+    }
+    function erase(cell) {
+      var o = objAt(cell);
+      if (!o) return false;
+      if (o.key) delete draft.o[o.key]; else delete draft.k[o.k];
+      selObj = null;
+      return true;
+    }
+    function moveSel(dx, dy) {
+      if (!selObj) return;
+      var snapBefore = snap();
+      if (selObj.k !== undefined) {
+        var nx = +selObj.k + dx;
+        if (dy || nx < 0 || nx >= MAX_COLS || draft.k[nx] !== undefined) return;
+        draft.k[nx] = draft.k[selObj.k]; delete draft.k[selObj.k]; selObj = { k: nx };
+      } else {
+        var m = selObj.key.split(","), x = +m[0] + dx, y = +m[1], column = y === COLUMN_ROW;
+        if (column && dy) return;
+        if (!column) y += dy;
+        var nk = x + "," + y;
+        if (x < 0 || x >= MAX_COLS || y < 0 || (!column && y >= ROWS) || draft.o[nk]) return;
+        draft.o[nk] = draft.o[selObj.key]; delete draft.o[selObj.key]; selObj = { key: nk };
+      }
+      undo.push(snapBefore); redo = [];
+      saveDraft();
+      var sx = (selObj.k !== undefined ? +selObj.k : +selObj.key.split(",")[0]), vis = ec.getBoundingClientRect().width / CELL;
+      if (sx < camC + 1) camC = sx - 1; else if (sx > camC + vis - 2) camC = sx - vis + 2;
+      paintGrid(); paintPane();
+    }
+    function delSel() {
+      if (!selObj) return;
+      pushUndo();
+      if (selObj.key) delete draft.o[selObj.key]; else delete draft.k[selObj.k];
+      selObj = null; redo = [];
+      saveDraft(); paintGrid(); paintPane();
+    }
+    function camTo(v) { camC = Math.max(-2, Math.min(MAX_COLS - 4, v)); paintGrid(); }
+    var pops = [], popping = false;
+    /** Snap feedback: a ring that grows out of the cell for 0.22 s. */
+    function snapFx(cell) {
+      if (reduced) return;
+      pops.push({ x: cell.x, row: cell.ground || cell.row >= ROWS || cell.row < 0 ? -1 : cell.row, t: performance.now() });
+      if (popping) return;
+      popping = true;
+      (function loop() {
+        pops = pops.filter(function (q) { return performance.now() - q.t < 220; });
+        paintGrid();
+        if (pops.length && screen === "ed") requestAnimationFrame(loop); else { popping = false; paintGrid(); }
+      })();
+    }
+
+    var drag = null, hover = null;
+    ec.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+    ec.addEventListener("pointerleave", function () { if (hover) { hover = null; paintGrid(); } });
+    ec.addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      try { ec.focus({ preventScroll: true }); ec.setPointerCapture(e.pointerId); } catch (err) { /* fine */ }
+      var paint = e.button === 2 || (e.button === 0 && swipe && emode !== "edit");
+      drag = { x: e.clientX, y: e.clientY, cam: camC, moved: false, paint: paint, erase: e.button === 2 || emode === "del", pan: e.button === 1, last: "", changed: false };
+      if (paint) { pushUndo(); stroke(e); }
+    });
+    function stroke(e) {
+      var cell = cellAt(e), key = cell.x + "," + cell.row;
+      if (key === drag.last) return;
+      drag.last = key;
+      if (drag.erase ? erase(cell) : place(cell)) { drag.changed = true; if (!drag.erase) snapFx(cell); paintGrid(); }
+    }
+    ec.addEventListener("pointermove", function (e) {
+      if (!drag) {
+        if (e.pointerType !== "mouse") return;   // a finger has no hover
+        var hc = cellAt(e);
+        if (!hover || hc.x !== hover.x || hc.row !== hover.row || hc.ground !== hover.ground) { hover = hc; paintGrid(); }
+        return;
+      }
+      if (drag.paint) { stroke(e); return; }
+      var dx = e.clientX - drag.x;
+      if (!drag.moved && Math.abs(dx) + Math.abs(e.clientY - drag.y) > 6) drag.moved = true;
+      if (drag.moved) camTo(drag.cam - dx / CELL);
+    });
+    function endDrag(e) {
+      if (!drag) return;
+      var d = drag;
+      drag = null;
+      if (d.paint) {
+        if (d.changed) { redo = []; saveDraft(); emsg(count() + " onderdelen."); } else undo.pop();
+        paintGrid();
+        return;
+      }
+      if (d.moved || d.pan || e.type === "pointercancel") return;
+      var cell = cellAt(e);
+      if (emode === "edit") { selObj = objAt(cell); paintPane(); paintGrid(); return; }
+      pushUndo();
+      if (emode === "del" ? erase(cell) : place(cell)) { redo = []; saveDraft(); emsg(count() + " onderdelen."); if (emode !== "del") snapFx(cell); } else undo.pop();
+      paintGrid();
+    }
+    ec.addEventListener("pointerup", endDrag);
+    ec.addEventListener("pointercancel", endDrag);
+    ec.addEventListener("wheel", function (e) { e.preventDefault(); camTo(camC + (e.deltaY + e.deltaX) / CELL * 0.6); }, { passive: false });
+    function edKey(e) {
+      if (e.type !== "keydown" || !eov.hidden) return;
+      var tgt = (e.composedPath && e.composedPath()[0]) || e.target;
+      if (tgt && /^(INPUT|TEXTAREA|SELECT)$/.test(tgt.tagName)) return;   // typing a level name
+      var k = e.key, ctrl = e.ctrlKey || e.metaKey;
+      if (!ctrl && !e.altKey) {
+        var modeKey = { b: "build", v: "edit", x: "del" }[k.toLowerCase()];
+        if (modeKey) { e.preventDefault(); emode = modeKey; selObj = null; paintPane(); paintGrid(); return; }
+        if (/^[1-6]$/.test(k) && emode === "build") { e.preventDefault(); page = +k - 1; tool = PAGES[page][1][0]; paintPane(); paintGrid(); return; }
+        if ((k === "q" || k === "e" || k === "Q" || k === "E") && emode === "build") {
+          e.preventDefault();
+          var list = PAGES[page][1], at = list.indexOf(tool);
+          tool = list[(Math.max(0, at) + (k.toLowerCase() === "e" ? 1 : list.length - 1)) % list.length];
+          paintPane(); paintGrid(); return;
+        }
+      }
+      if (ctrl && (k === "z" || k === "Z")) { e.preventDefault(); if (e.shiftKey) doRedo(); else doUndo(); }
+      else if (ctrl && (k === "y" || k === "Y")) { e.preventDefault(); doRedo(); }
+      else if (/^Arrow/.test(k)) {
+        e.preventDefault(); e.stopPropagation();
+        var dx = k === "ArrowLeft" ? -1 : k === "ArrowRight" ? 1 : 0, dy = k === "ArrowUp" ? 1 : k === "ArrowDown" ? -1 : 0;
+        if (emode === "edit" && selObj) moveSel(dx, dy); else if (dx) camTo(camC + dx * 3);
+      } else if ((k === "Delete" || k === "Backspace") && emode === "edit" && selObj) { e.preventDefault(); delSel(); }
+    }
+    swipeB.addEventListener("click", function () { swipe = !swipe; paintPane(); });
+    panL.addEventListener("click", function () { camTo(camC - Math.max(4, ec.getBoundingClientRect().width / CELL * 0.6)); });
+    panR.addEventListener("click", function () { camTo(camC + Math.max(4, ec.getBoundingClientRect().width / CELL * 0.6)); });
+    undoB.addEventListener("click", doUndo);
+    redoB.addEventListener("click", doRedo);
+    nameIn.addEventListener("change", saveDraft);
+    palSel.addEventListener("change", function () { saveDraft(); paintGrid(); paintPane(); });
+    eBack.addEventListener("click", function () { saveDraft(); show("sel"); paintSel(0); });
+
+    function buildDraft() {
+      saveDraft();
+      var l = levelFromData(draftData(), draft.name || "Mijn level");
+      if (!l) emsg(count() < 3 ? "Zet eerst minstens 3 obstakels (spikes, blokken, putten, pads of orbs)." : "Dit level kan niet: te lang of ongeldig.", true);
+      return l;
+    }
+    testB.addEventListener("click", function () {
+      var l = buildDraft();
+      if (!l) return;
+      var c0 = startCol();
+      play(l, "test", false, c0 <= 1 ? 0 : c0 + START);
+    });
+    function check(done) {
+      var l = buildDraft();
+      if (!l) return;
+      emsg("Controleren… (de pagina staat even stil)");
+      setTimeout(function () { done(l, solve(l)); }, 40);
+    }
+    checkB.addEventListener("click", function () {
+      check(function (l, r) { emsg(r.ok ? "Haalbaar: er bestaat een route (ongeveer " + Math.round(r.seconds) + " s)." : "Onhaalbaar: verder dan " + Math.round(r.x / l.end * 100) + "% komt niemand.", !r.ok); });
+    });
+    upB.addEventListener("click", function () {
+      var nm = nameIn.value.trim();
+      if (nm.length < 3) { emsg("Geef je level eerst een naam (minstens 3 letters).", true); return; }
+      check(function (l, r) {
+        if (!r.ok) { emsg("Alleen haalbare levels mogen op het forum. Verder dan " + Math.round(r.x / l.end * 100) + "% komt niemand.", true); return; }
+        emsg("Uploaden…");
+        window.sscLoadModule("forum").then(function () { return window.sscForumPostLevel(nm, draftData()); })
+          .then(function (res) { emsg(res.msg, !res.ok); }, function () { emsg("Het forum kon niet laden. Herlaad de pagina.", true); });
+      });
+    });
+    saveB.addEventListener("click", function () {
+      var nm = nameIn.value.trim().slice(0, 40);
+      if (!nm) { emsg("Geef je level eerst een naam.", true); try { nameIn.focus(); } catch (e) { /* fine */ } return; }
+      if (!count()) { emsg("Er staat nog niets in je level.", true); return; }
+      var slot = { name: nm, o: JSON.parse(JSON.stringify(draft.o)), k: JSON.parse(JSON.stringify(draft.k)), p: draft.p, at: Date.now() };
+      var i = save.slots.findIndex(function (x) { return x.name === nm; });
+      if (i >= 0) save.slots[i] = slot;
+      else if (save.slots.length >= 8) { emsg("Er passen 8 levels op dit toestel. Wis er eerst één via Laden.", true); return; }
+      else save.slots.unshift(slot);
+      saveDraft();
+      emsg("Opgeslagen als “" + nm + "”.");
+    });
+    var SAMPLE = "s6,0;s14,0;s15,0;b22,0;b23,0;s24,0;t32,9;t33,9;t34,9;h40,0;b42,0;b43,0;b43,1;b44,0;b44,1;b44,2;s46,0;s47,0;s48,0;K52,2;p58,0;s61,0;o66,1;s70,0;s71,0";
+    function loadInto(v) {
+      pushUndo(); redo = [];
+      loadDraft(v);
+      selObj = null; camC = -1;
+      saveDraft(); eov.hidden = true; paintGrid(); paintPane();
+    }
+    loadB.addEventListener("click", function () {
+      eov.textContent = "";
+      eov.hidden = false;
+      var p = h("div", "cd-panel");
+      p.appendChild(h("div", "cd-h", "Laden"));
+      var list = h("div", "cd-list");
+      function row(name, sub, onLoad, onDel) {
+        var r = h("div", "cd-li"), t = h("span");
+        t.append(document.createTextNode(name + " "), h("small", null, sub));
+        var lb = ibtn("cd-b", "folder", "Laden: " + name, "Laden");
+        lb.addEventListener("click", onLoad);
+        r.append(t, lb);
+        if (onDel) {
+          var db = ibtn("cd-b cd-b--ico", "trash", "Wissen: " + name);
+          db.addEventListener("click", function () {
+            if (db.getAttribute("data-sure") !== "1") { db.setAttribute("data-sure", "1"); db.title = "Nog eens klikken om te wissen"; db.style.background = "#ff4d6a"; return; }
+            onDel();
+          });
+          r.appendChild(db);
+        }
+        list.appendChild(r);
+      }
+      save.slots.forEach(function (sl, i) {
+        row(sl.name, new Date(sl.at || 0).toLocaleDateString("nl-BE"), function () { loadInto(sl); emsg("“" + sl.name + "” geladen."); },
+          function () { save.slots.splice(i, 1); persist(); loadB.click(); });
+      });
+      row("Voorbeeldlevel", "om mee te beginnen", function () {
+        var o = {}, k = {};
+        SAMPLE.split(";").forEach(function (t) { if (t.charAt(0) === "K") k[t.slice(1).split(",")[0]] = +t.split(",")[1]; else o[t.slice(1)] = t.charAt(0); });
+        loadInto({ o: o, k: k, p: draft.p, name: "Mijn eerste level" });
+        emsg("Een voorbeeld staat klaar. Pas het aan of druk op Testen.");
+      });
+      row("Leeg level", "begin opnieuw", function () { loadInto({ o: {}, k: {}, p: draft.p, name: "" }); emsg("Leeg level. Met Ongedaan maken haal je het vorige terug."); });
+      p.appendChild(list);
+      var close = ibtn("cd-b", "x", "Sluiten", "Sluiten");
+      close.addEventListener("click", function () { eov.hidden = true; });
+      p.appendChild(close);
+      eov.appendChild(p);
+    });
+    function openEditor() {
+      show("ed");
+      emsg(count() ? count() + " onderdelen. Druk op Testen om te spelen vanaf de groene lijn." : "Kies onderaan een onderdeel en tik op het raster. Sneltoetsen: B bouwen, V bewerken, X wissen, 1-6 tabbladen, Q/E vorig/volgend onderdeel.");
+    }
+    function onResize() { paintGrid(); }
+    window.addEventListener("resize", onResize);
+
+    try {
+      chrome.storage.local.get(STORE_KEY, function (r) {
+        var v = r && r[STORE_KEY];
+        if (v && typeof v === "object") {
+          ["best", "prac", "done", "attempts"].forEach(function (k) { if (v[k] && typeof v[k] === "object") save[k] = v[k]; });
+          save.sound = !!v.sound;
+          if (Array.isArray(v.slots)) save.slots = v.slots.filter(function (x) { return x && typeof x.name === "string" && x.o && typeof x.o === "object"; }).slice(0, 8);
+          if (v.draft && typeof v.draft.o === "object" && v.draft.o) loadDraft(v.draft);
+        }
+        if (screen === "sel") paintSel(0);
+        if (screen === "ed") { paintGrid(); paintPane(); }
+      });
+    } catch (e) { /* ignore */ }
+
     api.onDispose(function () {
-      alive = false; running = false;
+      alive = false;
       stopMusic();
       document.removeEventListener("keydown", onKey, true);
       document.removeEventListener("keyup", onKey, true);
+      window.removeEventListener("resize", onResize);
       try { if (ac) ac.close(); } catch (e) { /* ignore */ }
     });
 
-    selectLevel(0);
+    show("sel");
+    paintSel(0);
+    var pend = window.sscPendingLevel;           // set by the forum when it was opened from the Hub
+    window.sscPendingLevel = null;
+    if (pend) { var pl = levelFromData(pend.d, pend.t); if (pl) play(pl, "custom", false); }
+    if (window.sscPendingEditor) { window.sscPendingEditor = false; openEditor(); }
     requestAnimationFrame(frame);
   }
 

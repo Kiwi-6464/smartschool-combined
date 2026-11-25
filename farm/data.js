@@ -44,15 +44,15 @@ window.FARM_DATA = (function () {
   // Pen upgrades (4.11): a bigger footprint and sprite and room for more animals, up to 20. Each tier is a hidden type built from its base pen
   // (same sprite and rules), so everything that reads T[o.t] keeps working; the game swaps o.t in place. Costs are a first balance guess.
   const PEN_UP = {
-    coop: [{ n: "Grote kippenstal", w: 4, d: 4, sc: 1.3, cap: 10, cost: 1500 }, { n: "Massieve kippenstal", w: 5, d: 5, sc: 1.6, cap: 20, cost: 4000 }],
-    cowpen: [{ n: "Grote koeienweide", w: 5, d: 4, sc: 1.25, cap: 10, cost: 4000 }, { n: "Massieve koeienweide", w: 6, d: 5, sc: 1.5, cap: 20, cost: 10000 }],
-    pigpen: [{ n: "Grote varkensstal", w: 4, d: 4, sc: 1.3, cap: 10, cost: 8000 }, { n: "Massieve varkensstal", w: 5, d: 5, sc: 1.6, cap: 20, cost: 20000 }],
+    coop: [{ n: "Grote kippenstal", w: 4, d: 4, spr: "coop2", cap: 10, cost: 1500 }, { n: "Massieve kippenstal", w: 5, d: 5, spr: "coop3", cap: 20, cost: 4000 }],
+    cowpen: [{ n: "Grote koeienweide", w: 5, d: 4, spr: "cowpen2", cap: 10, cost: 4000 }, { n: "Massieve koeienweide", w: 6, d: 5, spr: "cowpen3", cap: 20, cost: 10000 }],
+    pigpen: [{ n: "Grote varkensstal", w: 4, d: 4, spr: "pigpen2", cap: 10, cost: 8000 }, { n: "Massieve varkensstal", w: 5, d: 5, spr: "pigpen3", cap: 20, cost: 20000 }],
   };
   for (const base in PEN_UP) {
     let prev = base;
     PEN_UP[base].forEach((u, i) => {
       const k = base + (i + 2), b = types[base];
-      types[k] = { n: u.n, spr: b.spr, w: u.w, d: u.d, sc: u.sc, cost: 0, lvl: b.lvl, cat: "up", kind: "pen", base, pen: Object.assign({}, b.pen, { cap: u.cap }) };
+      types[k] = { n: u.n, spr: u.spr || b.spr, w: u.w, d: u.d, sc: u.sc, cost: 0, lvl: b.lvl, cat: "up", kind: "pen", base, pen: Object.assign({}, b.pen, { cap: u.cap }) };
       types[prev].next = k; types[prev].upCost = u.cost; prev = k;
     });
   }

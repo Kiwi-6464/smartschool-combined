@@ -54,6 +54,16 @@
       files: ["hub-geometry.js", "hub-poker.js"],
       ready: function () { return !!(window.sscHubGames && window.sscHubGames.geometry && window.sscHubGames.poker); },
     },
+    // Dino and Blokken, opened from the Arcade.
+    arcade3: {
+      files: ["hub-arcade3.js"],
+      ready: function () { return !!(window.sscHubGames && window.sscHubGames.dino && window.sscHubGames.blocks); },
+    },
+    // Forum for class 5D-TWE: levels for Cube Dash and complete themes, with votes; the owner approves themes.
+    forum: {
+      files: ["forum.js"],
+      ready: function () { return typeof window.sscForumOpen === "function"; },
+    },
     chess: {
       files: ["chess-engine.js", "chess-bot.js", "hub-chess.js"],
       ready: function () { return !!window.sscHubChess; },

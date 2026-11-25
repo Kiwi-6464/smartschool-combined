@@ -652,7 +652,7 @@
     "</svg>";
 
   /* The hub button is plain text, not an icon. */
-  var HUB_LABEL = "Islands";
+  var HUB_LABEL = "Hub";
   /* A game controller, so the button reads as the games hub. currentColor like TOPBAR_ICON. */
   var GAMEPAD_ICON =
     '<svg data-ssc-glyph="1" viewBox="0 0 24 24" width="20" height="20" focusable="false" aria-hidden="true" fill="currentColor">' +
@@ -660,7 +660,7 @@
     "</svg>";
   var DONATE_ATTR = "data-ssc-donate-btn";
   var DONATE_LABEL = "Doneer";
-  /* "Beheer": admin panel button next to Islands, for the owner's Smartschool id only (hub.js checks the id again). */
+  /* "Beheer": admin panel button next to Hub, for the owner's Smartschool id only (hub.js checks the id again). */
   var ADMIN_ATTR = "data-ssc-admin-btn";
   var ADMIN_IDS = ["4005_14660_0"];
   var adminKnown = false;
@@ -904,8 +904,8 @@
       hub.type = "button";
       hub.className = "topnav__btn";
       hub.setAttribute(HUB_ATTR, "1");
-      hub.setAttribute("aria-label", "Islands (hub)");
-      hub.title = "Islands";
+      hub.setAttribute("aria-label", "Hub");
+      hub.title = "Hub";
     }
     // Insert-or-repair the icon too: a button a previous version left behind is text only.
     if (!hub.querySelector("svg")) {
@@ -920,7 +920,7 @@
     nav.insertBefore(hub, settingsButton.nextSibling);
   }
 
-  /** "Beheer": text button right after Islands, only when the signed-in id is an admin. Insert-or-repair like the others. */
+  /** "Beheer": text button right after Hub, only when the signed-in id is an admin. Insert-or-repair like the others. */
   function mountAdminButton(nav) {
     var btn = document.querySelector("[" + ADMIN_ATTR + "]");
     // The id is read from the page (#datePickerMenu), which does not exist yet when the bar is first built, so ask again (at most every 1.5 s) until it is known.
@@ -961,44 +961,69 @@
   }
 
   /*
-   * Messages the owner sends (admin board → Meldingen). Asks the database for messages newer than the last one this
-   * student saw, at most every 3 minutes, and only loads the popup module when there is something to show. A student's
-   * first check starts "from now": older messages are never replayed.
+   * Messages the owner sends (admin board → Meldingen). Checked every 20 s while the tab is visible and right away when
+   * the tab comes back, shared over all open tabs. A message counts as read only when the student closes the popup:
+   * the closed ids are kept per message (not per time, so a wrong clock on either side loses nothing), and anything not
+   * closed comes back on the next check. A new install gets the messages of the last 14 days.
+   * Storage sscAnnounce_<uid> = { v2: 1, since, closed: { id: createdAt }, claim: { id: shownAt }, checkedAt }.
    */
-  var ANN_EVERY_MS = 3 * 60 * 1000;
-  var annTries = 0;
+  var ANN_EVERY_MS = 20 * 1000, ANN_BACK_MS = 14 * 864e5, ANN_KEEP_MS = 30 * 864e5, ANN_CLAIM_MS = 2 * 60 * 1000;
+  var annTries = 0, annBusy = false;
 
-  function checkAnnouncements() {
-    if (window.top !== window || typeof window.sscGetUserId !== "function") return;
+  /** Read, change and write the state in one go, so two tabs never overwrite each other's closed ids. */
+  function annUpdate(key, fn, done) {
+    chrome.storage.local.get([key], function (r) {
+      if (chrome.runtime.lastError) { if (done) done(null); return; }
+      var st = (r && r[key]) || {}, now = Date.now();
+      if (!st.v2) {
+        // older versions kept a time only: everything up to the last closed message was read
+        st = { v2: 1, since: st.seen || (st.since ? st.since - ANN_BACK_MS : now - ANN_BACK_MS), closed: {}, claim: {} };
+      }
+      st.closed = st.closed || {}; st.claim = st.claim || {};
+      if (fn(st, now) === false) { if (done) done(null); return; }
+      var o = {};
+      o[key] = st;
+      chrome.storage.local.set(o, function () { void chrome.runtime.lastError; if (done) done(st); });
+    });
+  }
+
+  function checkAnnouncements(minGap) {
+    if (window.top !== window || typeof window.sscGetUserId !== "function" || annBusy) return;
+    annBusy = true;
     Promise.resolve(window.sscGetUserId()).then(function (uid) {
       if (!uid || uid === "anoniem") {
         // The id comes from the page (#datePickerMenu), which may not be there yet.
-        if (annTries++ < 8) setTimeout(checkAnnouncements, 4000);
+        annBusy = false;
+        if (annTries++ < 20) setTimeout(checkAnnouncements, 3000);
         return;
       }
-      var key = "sscAnnounce_" + uid;
-      chrome.storage.local.get([key], function (r) {
-        if (chrome.runtime.lastError) return;
-        var st = (r && r[key]) || {};
-        var now = Date.now();
-        if (!st.since) st.since = now;
-        if (st.checkedAt && now - st.checkedAt < ANN_EVERY_MS - 5000) return;
+      var key = "sscAnnounce_" + uid, ask = null;
+      annUpdate(key, function (st, now) {
+        if (st.checkedAt && now - st.checkedAt < (minGap || ANN_EVERY_MS - 3000)) return false;
         st.checkedAt = now;
-        var save = function () { var o = {}; o[key] = st; chrome.storage.local.set(o); };
-        save();
-        chrome.runtime.sendMessage({ type: "ssc:announceGet", userId: uid, since: Math.max(st.since, st.seen || 0) }, function (res) {
+        st.since = Math.max(st.since || 0, now - ANN_KEEP_MS);
+        Object.keys(st.closed).forEach(function (id) { if (st.closed[id] < st.since) delete st.closed[id]; });
+        Object.keys(st.claim).forEach(function (id) { if (now - st.claim[id] > ANN_CLAIM_MS) delete st.claim[id]; });
+        ask = { since: st.since, skip: Object.keys(st.closed).concat(Object.keys(st.claim)) };
+      }, function (st) {
+        if (!st || !ask) { annBusy = false; return; }
+        chrome.runtime.sendMessage({ type: "ssc:announceGet", userId: uid, since: ask.since, skip: ask.skip }, function (res) {
+          annBusy = false;
           if (chrome.runtime.lastError || !res || !res.ok || !res.items || !res.items.length) return;
-          // Tell the owner's board this message arrived.
-          res.items.forEach(function (it) { chrome.runtime.sendMessage({ type: "ssc:announceSeen", id: it.id, userId: uid }, function () { void chrome.runtime.lastError; }); });
+          var items = res.items;
           loadModule("announce").then(function (ok) {
-            if (!ok || typeof window.sscAnnounceShow !== "function") return;
-            window.sscAnnounceShow(res.items, function (createdAt) {
-              if (createdAt > (st.seen || 0)) { st.seen = createdAt; save(); }
+            if (!ok || typeof window.sscAnnounceShow !== "function") return; // not claimed: the next check tries again
+            // claim them, so another open tab does not pop up the same message at the same time
+            annUpdate(key, function (s2, now) { items.forEach(function (it) { s2.claim[it.id] = now; }); });
+            // tell the owner's board the message arrived
+            items.forEach(function (it) { chrome.runtime.sendMessage({ type: "ssc:announceSeen", id: it.id, userId: uid }, function () { void chrome.runtime.lastError; }); });
+            window.sscAnnounceShow(items, function (createdAt, id) {
+              annUpdate(key, function (s2) { s2.closed[id] = Number(createdAt) || Date.now(); delete s2.claim[id]; });
             });
           });
         });
       });
-    });
+    }, function () { annBusy = false; });
   }
 
   /**
@@ -1496,8 +1521,11 @@
     document.addEventListener("click", maybeStartWidgets, true);
 
     // Owner messages: shortly after load, then every few minutes while the tab is open.
-    setTimeout(checkAnnouncements, 3000);
+    setTimeout(checkAnnouncements, 1200);
     setInterval(function () { if (!document.hidden) checkAnnouncements(); }, ANN_EVERY_MS);
+    // back on the tab: check right away (at most every 5 s)
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) checkAnnouncements(5000); });
+    window.addEventListener("focus", function () { checkAnnouncements(5000); });
 
     // Read once so the first calculator click inside the 24h window paints
     // the stored result without a spinner.

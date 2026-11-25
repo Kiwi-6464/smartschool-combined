@@ -92,7 +92,7 @@
     if (depth <= 0) {
       // In check at the horizon: look one ply further, or a mate in one is scored as a normal position.
       if (ply < 12 && chess.inCheck(st, st.turn)) depth = 1;
-      else return this.quiesce(st, alpha, beta, 4);
+      else return this.quiesce(st, alpha, beta, this.qdepth === undefined ? 4 : this.qdepth);
     }
     this.tick();
     var moves = chess.legalMoves(st);
@@ -125,14 +125,22 @@
 
   /* ---------- bots ---------- */
 
-  // level: label only, an estimate. It is not an Elo and never changes a rating.
+  /*
+   * level: label only, an estimate. It is not an Elo and never changes a rating.
+   * How a bot plays like a person of that level, not like an engine with random blunders:
+   * - depth/qdepth: how far it looks. Weak bots miss what a beginner misses (a piece left hanging, a recapture);
+   *   their mistakes come from not seeing, so they stay consistent from move to move.
+   * - width: how many candidate moves it considers; temp: how loosely it picks among them (softmax on centipawns),
+   *   so a slightly worse move is common, a far worse one rare.
+   * - mood: focus drifts slowly over the game (a person has better and worse stretches), never jumps per move.
+   */
   var BOTS = [
-    { id: "pion", name: "Lotte", level: 400, depth: 1, noise: 260, text: "Speelt pas een week. Geeft graag stukken weg." },
-    { id: "toren", name: "Milan", level: 600, depth: 1, noise: 120, text: "Slaat alles wat los staat, kijkt niet verder." },
-    { id: "loper", name: "Noor", level: 800, depth: 2, noise: 90, text: "Denkt een zet vooruit, maar vergist zich nog." },
-    { id: "paard", name: "Jef", level: 1000, depth: 2, noise: 35, text: "Schaakt elke middagpauze. Solide, mist diepe trucs." },
-    { id: "dame", name: "Amira", level: 1200, depth: 3, noise: 12, text: "Clubspeelster. Straft elke blunder af." },
-    { id: "koning", name: "Viktor", level: 1400, depth: 4, noise: 0, text: "De sterkste van de klas. Geeft niets cadeau." }
+    { id: "pion", name: "Lotte", level: 200, depth: 0, qdepth: 1, notice: 0.7, width: 8, temp: 70, text: "Speelt pas een week. Ziet niet wat er aangevallen staat." },
+    { id: "toren", name: "Milan", level: 600, depth: 1, qdepth: 1, width: 6, temp: 45, text: "Slaat alles wat los staat, kijkt niet verder." },
+    { id: "loper", name: "Noor", level: 1000, depth: 2, qdepth: 2, width: 5, temp: 28, text: "Denkt een zet vooruit, mist soms een terugslag." },
+    { id: "paard", name: "Jef", level: 1400, depth: 3, qdepth: 4, width: 4, temp: 16, text: "Clubspeler. Solide, mist diepe trucs." },
+    { id: "dame", name: "Amira", level: 1800, depth: 4, qdepth: 4, width: 3, temp: 7, text: "Toernooispeelster. Straft elke fout af." },
+    { id: "koning", name: "Viktor", level: 2200, depth: 5, qdepth: 6, width: 2, temp: 2, text: "Bijna een meester. Geeft niets cadeau." }
   ];
 
   function botById(id) {
@@ -140,25 +148,53 @@
     return BOTS[0];
   }
 
-  // The bot's move. Deepens step by step and keeps the last finished depth when time runs out.
-  function botMove(st, bot, random, limitMs) {
+  /* A beginner's view: only the position right after its own move, plus a liking for taking things. */
+  function shallowScores(st) {
+    return chess.legalMoves(st).map(function (m) {
+      var after = chess.makeMove(st, m), mate = !chess.legalMoves(after).length && chess.inCheck(after, after.turn);
+      var greed = st.board[m.to] ? 40 : 0;
+      return { move: m, score: mate ? MATE : -evaluate(after) + greed };
+    }).sort(function (a, b) { return b.score - a.score; });
+  }
+
+  /*
+   * The bot's move. Deepens step by step and keeps the last finished depth when time runs out.
+   * mood: optional object kept per game ({ focus }), updated here; leave it out for a fixed focus.
+   */
+  function botMove(st, bot, random, limitMs, mood) {
     random = random || Math.random;
-    var search = new Search(limitMs || 1500), scores = null;
-    for (var d = 1; d <= bot.depth; d++) {
-      var res = search.rootScores(st, d, bot.noise * 2);
-      if (search.stopped) break;
-      scores = res;
+    var scores = null;
+    // depth 0: a beginner only sometimes checks what the opponent can take back (notice = how often)
+    var depth = bot.depth === 0 && random() < (bot.notice || 0) ? 1 : bot.depth;
+    if (depth === 0) scores = shallowScores(st);
+    else {
+      var search = new Search(limitMs || 1500);
+      search.qdepth = bot.qdepth;
+      for (var d = 1; d <= depth; d++) {
+        var res = search.rootScores(st, d, bot.temp * 8 + 20);
+        if (search.stopped) break;
+        scores = res;
+      }
     }
     if (!scores || !scores.length) {
       var legal = chess.legalMoves(st);
       return legal.length ? legal[0] : null;
     }
-    var pick = null, top = -Infinity;
-    scores.forEach(function (s) {
-      var v = s.score + (random() * 2 - 1) * bot.noise;
-      if (v > top) { top = v; pick = s.move; }
-    });
-    return pick;
+    // focus drifts a little each move (0.6 = sharp, 1.5 = distracted)
+    var focus = 1;
+    if (mood) {
+      mood.focus = Math.max(0.6, Math.min(1.5, (mood.focus || 1) + (random() - 0.5) * 0.24));
+      focus = mood.focus;
+    }
+    var best = scores[0].score;
+    if (best > MATE / 2 && bot.depth >= 1) return scores[0].move;   // a mate it has seen is always played
+    var opening = st.fullmove <= 6 ? 1.6 : 1;                          // more variety in the first moves
+    var temp = Math.max(0.5, bot.temp * focus * opening);
+    var pool = scores.slice(0, bot.width), total = 0;
+    var weights = pool.map(function (s) { var w = Math.exp(Math.max(-50, (s.score - best) / temp)); total += w; return w; });
+    var r = random() * total;
+    for (var i = 0; i < pool.length; i++) { r -= weights[i]; if (r <= 0) return pool[i].move; }
+    return pool[0].move;
   }
 
   /* ---------- review ---------- */
@@ -193,8 +229,14 @@
    * Judge one played move. Returns { label, loss, best, bestSan, scoreBefore, scoreAfter, accuracy }.
    * shortcut: depth-2 own search, far weaker than a real engine; labels are indicative.
    */
-  function reviewMove(st, m, depth) {
-    var scores = new Search(0).rootScores(st, depth || 2);
+  function reviewMove(st, m, depth, limitMs) {
+    // Deepen step by step within a time budget: a sharp position must never stall the whole review.
+    var scores = new Search(0).rootScores(st, 1), search = new Search(limitMs || 0);   // depth 1 always completes
+    for (var d = 2; d <= (depth || 2); d++) {
+      var res = search.rootScores(st, d);
+      if (search.stopped) break;   // keep the last complete depth
+      scores = res;
+    }
     var best = scores[0], played = best, second = scores[1];
     for (var i = 0; i < scores.length; i++) {
       var o = scores[i].move;

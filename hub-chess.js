@@ -83,6 +83,12 @@
     online: '<svg viewBox="0 0 24 24" aria-hidden="true"><g' + S + '><circle cx="12" cy="12" r="8.5"/><ellipse cx="12" cy="12" rx="3.6" ry="8.5"/><path d="M3.5 12h17"/></g></svg>'
   };
 
+  var KING = {
+    w: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5v4M10 4.5h4M7 20.5h10l-1-3H8zM8 17.5c-1-3-3.5-4.5-3.5-7.5 0-2 1.5-3.5 3.5-3.5 2 0 3 1.5 4 3 1-1.5 2-3 4-3 2 0 3.5 1.5 3.5 3.5 0 3-2.5 4.5-3.5 7.5z" fill="ivory" stroke="#222" stroke-width="1.4" stroke-linejoin="round"/></svg>',
+    b: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5v4M10 4.5h4M7 20.5h10l-1-3H8zM8 17.5c-1-3-3.5-4.5-3.5-7.5 0-2 1.5-3.5 3.5-3.5 2 0 3 1.5 4 3 1-1.5 2-3 4-3 2 0 3.5 1.5 3.5 3.5 0 3-2.5 4.5-3.5 7.5z" fill="#222" stroke="ivory" stroke-width="1.4" stroke-linejoin="round"/></svg>',
+    r: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5v4M10 4.5h4M7 20.5h10l-1-3H8zM8 17.5c-1-3-3.5-4.5-3.5-7.5 0-2 1.5-3.5 3.5-3.5 2 0 3 1.5 4 3 1-1.5 2-3 4-3 2 0 3.5 1.5 3.5 3.5 0 3-2.5 4.5-3.5 7.5z" fill="ivory" stroke="#222" stroke-width="1.4" stroke-linejoin="round"/><path d="M12 9.5c1-1.5 2-3 4-3 2 0 3.5 1.5 3.5 3.5 0 3-2.5 4.5-3.5 7.5h-4zM12 17.5h4l1 3h-5z" fill="#222"/></svg>'
+  };
+
   var TIMES = [
     { id: "none", label: "Geen klok", min: 0, inc: 0 },
     { id: "1+0", label: "1 min", min: 1, inc: 0 },
@@ -256,7 +262,45 @@
     ".ch-mv i[data-q] { min-width: 20px; height: 20px; padding: 0 4px; border-radius: 10px; display: inline-grid; place-items: center; font-size: 11px;",
     "  background: var(--q); color: white !important; }",
     ".ch-moves { padding-right: 4px; } .ch-no { font-size: 13px; }",
-    ".ch-status { font-size: 17px; }"
+    ".ch-status { font-size: 17px; }",
+    "/* lobby: who you play on the left, the settings on the right */",
+    ".ch-lobby { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 400px); gap: 18px; max-width: 980px; margin: 0 auto; padding-bottom: 20px; align-items: stretch; }",
+    "@media (max-width: 760px) { .ch-lobby { grid-template-columns: minmax(0, 1fr); } }",
+    ".ch-stage, .ch-setup { background: var(--hb-glass); border: 1px solid var(--hb-hi); border-radius: 20px; padding: 22px; }",
+    ".ch-stage { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 12px; min-height: 360px;",
+    "  background: radial-gradient(70% 60% at 50% 30%, color-mix(in srgb, var(--hb-acc) 22%, transparent), transparent 70%), var(--hb-glass); }",
+    ".ch-portrait { width: min(200px, 46vw); aspect-ratio: 1; border-radius: 50%; box-shadow: 0 0 0 6px color-mix(in srgb, var(--hb-ink) 8%, transparent), 0 24px 50px -20px var(--hb-shade);",
+    "  animation: ch-portrait .45s cubic-bezier(.3, 1.5, .5, 1) both; }",
+    ".ch-portrait svg { width: 100%; height: 100%; display: block; }",
+    ".ch-portrait--two { display: grid; place-items: center; background: var(--ch-panel); color: var(--hb-acc); } .ch-portrait--two svg { width: 52%; height: 52%; }",
+    "@keyframes ch-portrait { from { opacity: 0; scale: .9; } }",
+    ".ch-bubble { position: relative; margin: 6px 0 0; max-width: 360px; padding: 10px 14px; border-radius: 14px; background: var(--hb-bg); border: 1px solid var(--ch-line); font-size: 14px; }",
+    ".ch-bubble::before { content: ''; position: absolute; left: 50%; top: -7px; width: 12px; height: 12px; translate: -50% 0; rotate: 45deg; background: var(--hb-bg);",
+    "  border-left: 1px solid var(--ch-line); border-top: 1px solid var(--ch-line); }",
+    ".ch-stage-name { display: flex; align-items: center; gap: 10px; } .ch-stage-name h3 { margin: 0; font-size: 26px; font-weight: 900; letter-spacing: -.01em; }",
+    ".ch-rating { padding: 3px 10px; border-radius: 999px; font-weight: 900; font-size: 13px; font-variant-numeric: tabular-nums; background: var(--hb-acc); color: var(--hb-on-acc, white); }",
+    ".ch-meter { display: flex; gap: 5px; } .ch-meter i { width: 26px; height: 6px; border-radius: 3px; background: var(--ch-line); } .ch-meter i[data-on='1'] { background: var(--hb-acc); }",
+    ".ch-record { margin: 0; font-size: 13px; color: var(--ch-muted); }",
+    ".ch-setup { display: flex; flex-direction: column; gap: 16px; }",
+    ".ch-field { display: flex; flex-direction: column; gap: 8px; }",
+    ".ch-seg { display: flex; padding: 4px; gap: 4px; border-radius: 12px; background: var(--ch-panel); }",
+    ".ch-seg-b { all: unset; flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 8px; border-radius: 9px; cursor: pointer;",
+    "  font-weight: 800; font-size: 13px; transition: background .15s, box-shadow .15s; }",
+    ".ch-seg-b .ch-ico svg { width: 18px; height: 18px; display: block; }",
+    ".ch-seg-b[aria-checked='true'] { background: var(--hb-bg); box-shadow: 0 1px 0 var(--hb-hi), 0 4px 12px -6px var(--hb-shade); }",
+    ".ch-seg-b:disabled { opacity: .4; cursor: not-allowed; } .ch-seg-b:focus-visible { outline: 2px solid var(--hb-acc); }",
+    ".ch-roster { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }",
+    ".ch-pick { all: unset; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 6px 8px; border-radius: 14px; cursor: pointer;",
+    "  background: var(--ch-panel); border: 1.5px solid transparent; transition: border-color .15s, transform .25s cubic-bezier(.3, 1.6, .5, 1); }",
+    ".ch-pick:hover { transform: translateY(-2px); } .ch-pick:focus-visible { outline: 2px solid var(--hb-acc); }",
+    ".ch-pick[aria-pressed='true'] { border-color: var(--hb-acc); background: color-mix(in srgb, var(--hb-acc) 14%, transparent); }",
+    ".ch-pick-face { width: 48px; height: 48px; } .ch-pick-face svg { width: 100%; height: 100%; display: block; }",
+    ".ch-pick b { font-size: 13px; } .ch-pick small { font-size: 11.5px; font-weight: 800; color: var(--ch-muted); font-variant-numeric: tabular-nums; }",
+    ".ch-chips { display: flex; flex-wrap: wrap; gap: 6px; }",
+    ".ch-chip { all: unset; cursor: pointer; padding: 7px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 800; background: var(--ch-panel); border: 1px solid transparent; }",
+    ".ch-chip[aria-pressed='true'] { border-color: var(--hb-acc); background: color-mix(in srgb, var(--hb-acc) 14%, transparent); } .ch-chip:focus-visible { outline: 2px solid var(--hb-acc); }",
+    ".ch-play { margin-top: auto; width: 100%; box-sizing: border-box; text-align: center; padding: 15px 20px; font-size: 16px; }",
+    "@media (prefers-reduced-motion: reduce) { .ch-portrait, .ch-pick { animation: none; transition: none; } }"
   ].join("\n");
 
   function el(tag, cls, text) {
@@ -338,67 +382,111 @@
       return TIMES[0];
     }
 
-    function optionRow(label, options, current, onPick, cls) {
-      var group = el("div", "ch-group");
-      group.appendChild(el("span", "ch-label", label));
-      var row = el("div", cls || "ch-row");
-      options.forEach(function (o) {
-        var b = button("ch-opt" + (o.wide ? " ch-opt--wide" : ""));
-        if (o.icon) {
-          var ic = el("span", "ch-ico");
-          ic.innerHTML = o.icon;
-          b.appendChild(ic);
-        }
-        if (o.node) b.appendChild(o.node); else b.appendChild(document.createTextNode(o.label));
-        if (o.sub) b.appendChild(el("small", null, o.sub));
-        b.setAttribute("aria-pressed", String(o.id === current));
-        b.disabled = !!o.disabled;
-        b.addEventListener("click", function () { onPick(o.id); });
-        row.appendChild(b);
-      });
-      group.appendChild(row);
-      return group;
-    }
-
     function showMenu() {
       stopGame();
       var s = save.settings;
       root.textContent = "";
-      var menu = el("div", "ch-menu");
+      var lobby = el("div", "ch-lobby");
 
       function pick(key) {
         return function (id) { s[key] = id; persist(); showMenu(); };
       }
+      function seg(label, options, current, onPick) {
+        var g = el("div", "ch-field");
+        g.appendChild(el("span", "ch-label", label));
+        var row = el("div", "ch-seg");
+        row.setAttribute("role", "radiogroup");
+        options.forEach(function (o) {
+          var bt = button("ch-seg-b");
+          bt.setAttribute("role", "radio");
+          bt.setAttribute("aria-checked", String(o.id === current));
+          if (o.icon) { var ic = el("span", "ch-ico"); ic.innerHTML = o.icon; bt.appendChild(ic); }
+          bt.appendChild(document.createTextNode(o.label));
+          bt.disabled = !!o.disabled;
+          if (o.title) bt.title = o.title;
+          bt.addEventListener("click", function () { onPick(o.id); });
+          row.appendChild(bt);
+        });
+        g.appendChild(row);
+        return g;
+      }
 
-      menu.appendChild(optionRow("Speelwijze", [
-        { id: "bot", icon: ICON.bot, label: "Tegen een bot", sub: "Offline, zes niveaus", wide: true },
-        { id: "local", icon: ICON.local, label: "Samen op één scherm", sub: "Twee spelers, om de beurt", wide: true },
-        { id: "online", icon: ICON.online, label: "Online", sub: "Binnenkort: ranked en vriendschappelijk", wide: true, disabled: true }
+      /* left: who you play against */
+      var stage = el("section", "ch-stage");
+      if (s.mode === "bot") {
+        var bot = ai.botById(s.bot), rank = ai.BOTS.indexOf(bot), rec = save.record[bot.id] || {};
+        var portrait = el("div", "ch-portrait");
+        portrait.innerHTML = faceSvg(bot.id);
+        stage.appendChild(portrait);
+        var bubble = el("p", "ch-bubble", bot.text);
+        stage.appendChild(bubble);
+        var nameRow = el("div", "ch-stage-name");
+        nameRow.appendChild(el("h3", null, bot.name));
+        nameRow.appendChild(el("span", "ch-rating", String(bot.level)));
+        stage.appendChild(nameRow);
+        var meter = el("div", "ch-meter");
+        meter.setAttribute("aria-label", "Sterkte " + (rank + 1) + " van " + ai.BOTS.length);
+        ai.BOTS.forEach(function (x, k) { var i = el("i"); if (k <= rank) i.setAttribute("data-on", "1"); meter.appendChild(i); });
+        stage.appendChild(meter);
+        var played = (rec.w || 0) + (rec.d || 0) + (rec.l || 0);
+        stage.appendChild(el("p", "ch-record", played ? (rec.w || 0) + " gewonnen · " + (rec.d || 0) + " remise · " + (rec.l || 0) + " verloren" : "Nog niet tegen gespeeld"));
+      } else {
+        var two = el("div", "ch-portrait ch-portrait--two");
+        two.innerHTML = ICON.local;
+        stage.appendChild(two);
+        var nr = el("div", "ch-stage-name");
+        nr.appendChild(el("h3", null, "Samen op één scherm"));
+        stage.appendChild(nr);
+        stage.appendChild(el("p", "ch-record", "Twee spelers, om de beurt aan hetzelfde bord."));
+      }
+      lobby.appendChild(stage);
+
+      /* right: the settings */
+      var panel = el("section", "ch-setup");
+      panel.appendChild(seg("Speelwijze", [
+        { id: "bot", icon: ICON.bot, label: "Bot" },
+        { id: "local", icon: ICON.local, label: "Samen" },
+        { id: "online", icon: ICON.online, label: "Online", disabled: true, title: "Binnenkort" }
       ], s.mode, pick("mode")));
 
       if (s.mode === "bot") {
-        menu.appendChild(optionRow("Tegenstander", ai.BOTS.map(function (b) {
-          var node = el("span", "ch-bot-head");
-          node.innerHTML = faceSvg(b.id);
-          var top = el("span", "ch-bot-top");
-          top.appendChild(el("b", null, b.name));
-          top.appendChild(el("i", null, "niveau " + b.level));
-          node.appendChild(top);
-          var rec = save.record[b.id];
-          return { id: b.id, node: node, sub: b.text + (rec ? " · " + (rec.w || 0) + " W / " + (rec.d || 0) + " R / " + (rec.l || 0) + " V" : "") };
-        }), s.bot, pick("bot"), "ch-bots"));
-        menu.appendChild(optionRow("Jouw kleur", [
-          { id: "w", label: "Wit" }, { id: "b", label: "Zwart" }, { id: "r", label: "Willekeurig" }
+        var f = el("div", "ch-field");
+        f.appendChild(el("span", "ch-label", "Tegenstander"));
+        var grid = el("div", "ch-roster");
+        ai.BOTS.forEach(function (b2) {
+          var t = button("ch-pick");
+          t.setAttribute("aria-pressed", String(b2.id === s.bot));
+          t.setAttribute("aria-label", b2.name + ", niveau " + b2.level);
+          var face = el("span", "ch-pick-face");
+          face.innerHTML = faceSvg(b2.id);
+          t.appendChild(face);
+          t.appendChild(el("b", null, b2.name));
+          t.appendChild(el("small", null, String(b2.level)));
+          t.addEventListener("click", function () { pick("bot")(b2.id); });
+          grid.appendChild(t);
+        });
+        f.appendChild(grid);
+        panel.appendChild(f);
+        panel.appendChild(seg("Jouw kleur", [
+          { id: "w", icon: KING.w, label: "Wit" }, { id: "r", icon: KING.r, label: "Willekeurig" }, { id: "b", icon: KING.b, label: "Zwart" }
         ], s.color, pick("color")));
       }
 
-      menu.appendChild(optionRow("Bedenktijd", TIMES.map(function (t) {
-        return { id: t.id, label: t.label };
-      }), s.time, pick("time")));
+      var tf = el("div", "ch-field");
+      tf.appendChild(el("span", "ch-label", "Bedenktijd"));
+      var chips = el("div", "ch-chips");
+      TIMES.forEach(function (t) {
+        var c = button("ch-chip", t.label);
+        c.setAttribute("aria-pressed", String(t.id === s.time));
+        c.addEventListener("click", function () { pick("time")(t.id); });
+        chips.appendChild(c);
+      });
+      tf.appendChild(chips);
+      panel.appendChild(tf);
 
       if (s.time === "custom") {
         var custom = el("div", "ch-custom");
-        [["customMin", "Minuten per speler", 1, 180], ["customInc", "Seconden erbij per zet", 0, 60]].forEach(function (def) {
+        [["customMin", "Minuten", 1, 180], ["customInc", "Seconden per zet", 0, 60]].forEach(function (def) {
           var lab = el("label", "ch-check");
           lab.appendChild(document.createTextNode(def[1]));
           var input = el("input");
@@ -411,26 +499,25 @@
           lab.appendChild(input);
           custom.appendChild(lab);
         });
-        menu.appendChild(custom);
+        panel.appendChild(custom);
       }
 
       if (s.mode === "local") {
-        var lab = el("label", "ch-check");
+        var lab2 = el("label", "ch-check");
         var box = el("input");
         box.type = "checkbox"; box.checked = !!s.autoflip;
         box.addEventListener("change", function () { s.autoflip = box.checked; persist(); });
-        lab.appendChild(box);
-        lab.appendChild(document.createTextNode("Draai het bord na elke zet"));
-        menu.appendChild(lab);
+        lab2.appendChild(box);
+        lab2.appendChild(document.createTextNode("Draai het bord na elke zet"));
+        panel.appendChild(lab2);
       }
 
-      var foot = el("div", "ch-row");
-      var go = button("ch-btn ch-btn--go", "Start partij");
+      var go = button("ch-btn ch-btn--go ch-play", s.mode === "bot" ? "Speel tegen " + ai.botById(s.bot).name : "Start partij");
       go.addEventListener("click", startGame);
-      foot.appendChild(go);
-      menu.appendChild(foot);
-      menu.appendChild(el("p", "ch-note", "Partijen tegen bots en op één scherm tellen niet mee voor een rating. De niveaus van de bots zijn een schatting."));
-      root.appendChild(menu);
+      panel.appendChild(go);
+      panel.appendChild(el("p", "ch-note", "Partijen tegen bots tellen niet mee voor een rating. De niveaus zijn een schatting."));
+      lobby.appendChild(panel);
+      root.appendChild(lobby);
     }
 
     /* ================= game ================= */
@@ -590,7 +677,8 @@
         if (game.sel >= 0 && game.targets.indexOf(s) >= 0) { tryMove(game.sel, s); return; }
         if (p && colorOf(p) === game.st.turn) {
           select(s);
-          drag = { s: s, x: e.clientX, y: e.clientY, moved: false, pc: ui.pc[s] };
+          var rc = b.getBoundingClientRect();
+          drag = { s: s, x: e.clientX, y: e.clientY, cx: rc.left + rc.width / 2, cy: rc.top + rc.height / 2, moved: false, pc: ui.pc[s], sq: b };
           try { b.setPointerCapture(e.pointerId); } catch (err) { /* older browsers: click-to-move still works */ }
         } else select(-1);
       });
@@ -601,7 +689,10 @@
         drag.moved = true;
         drag.pc.style.transition = "none";
         drag.pc.setAttribute("data-drag", "1");
-        drag.pc.style.translate = dx + "px " + dy + "px";
+        // each square is its own stacking context (container queries): lift the whole square above its neighbours
+        drag.sq.style.zIndex = "30";
+        // the piece sits centred under the pointer, like picking it up
+        drag.pc.style.translate = (e.clientX - drag.cx) + "px " + (e.clientY - drag.cy) + "px";
       });
       function drop(e) {
         if (!drag || drag.s !== s) return;
@@ -609,6 +700,7 @@
         drag = null;
         d.pc.removeAttribute("data-drag");
         d.pc.style.translate = "";
+        d.sq.style.zIndex = "";
         if (!d.moved || e.type === "pointercancel" || !canMove()) return;
         var hit = shadow.elementFromPoint(e.clientX, e.clientY);
         var target = hit && hit.closest ? hit.closest(".ch-sq") : null;
@@ -694,6 +786,9 @@
         if (winner === null) rec.d++; else if (winner === game.human) rec.w++; else rec.l++;
         save.record[game.bot.id] = rec;
         persist();
+        // coins: a win pays 20 per bot rank (1..6 in the list), a draw 5 per rank; games shorter than 10 moves pay nothing
+        var lvl = ai.BOTS.indexOf(game.bot) + 1 || 1, coins = game.plies.length < 10 ? 0 : winner === game.human ? 20 * lvl : winner === null ? 5 * lvl : 0;
+        if (coins && window.sscHubEconomy && typeof window.sscHubEconomy.give === "function") { window.sscHubEconomy.give(coins); game.result.coins = coins; }
       }
     }
 
@@ -701,9 +796,10 @@
       var mine = game;
       setTimeout(function () {
         if (dead || game !== mine || game.result || game.st.turn === game.human) return;
-        var limit = game.clock ? Math.max(120, Math.min(1500, game.clock[game.st.turn] / 25)) : 1500;
+        var limit = game.clock ? Math.max(120, Math.min(game.bot.depth >= 4 ? 2500 : 1500, game.clock[game.st.turn] / 25)) : (game.bot.depth >= 4 ? 2500 : 1500);
         // shortcut: the search runs on the page thread (up to 1.5 s freeze on the strongest bot); move to a Worker if that hurts.
-        var m = ai.botMove(game.st, game.bot, Math.random, limit);
+        game.mood = game.mood || { focus: 1 };
+        var m = ai.botMove(game.st, game.bot, Math.random, limit, game.mood);
         if (m) commit(m);
       }, 350);
     }
@@ -768,7 +864,7 @@
       ui.eval.hidden = !reviewed;
       if (reviewed) {
         var v = shown(), w = 0.5;
-        if (v.last) { w = ai.winChance(v.last.review.scoreAfter); if (v.last.by === "b") w = 1 - w; }
+        if (v.last && v.last.review) { w = ai.winChance(v.last.review.scoreAfter); if (v.last.by === "b") w = 1 - w; }
         ui.eval.firstChild.style.height = Math.round(w * 100) + "%";
         flag(ui.eval, "data-flip", game.orient === "b");
       }
@@ -841,7 +937,7 @@
       card.setAttribute("role", "dialog");
       card.setAttribute("aria-label", title);
       card.appendChild(el("h3", null, title));
-      card.appendChild(el("p", null, "Door " + r.reason + "."));
+      card.appendChild(el("p", null, "Door " + r.reason + "." + (r.coins ? " +" + r.coins + " munten." : "")));
       var row = el("div", "ch-tools");
       function close() { layer.remove(); }
       if (game.plies.length >= 2) {
@@ -977,7 +1073,8 @@
           paint();
           return;
         }
-        mine.plies[i].review = ai.reviewMove(mine.states[i], mine.plies[i].move, 2);
+        try { mine.plies[i].review = ai.reviewMove(mine.states[i], mine.plies[i].move, 3, 700); }
+        catch (err) { mine.plies[i].review = null; }   // one bad position never stops the rest of the review
         i++;
         mine.review.progress = i / mine.plies.length;
         var bar = ui.review.querySelector(".ch-bar-prog i");
@@ -1004,6 +1101,7 @@
       var sides = { w: { n: 0, acc: 0, c: {} }, b: { n: 0, acc: 0, c: {} } };
       game.plies.forEach(function (ply) {
         var s = sides[ply.by];
+        if (!ply.review) return;
         s.n++; s.acc += ply.review.accuracy;
         s.c[ply.review.label] = (s.c[ply.review.label] || 0) + 1;
       });
@@ -1027,8 +1125,8 @@
       // White's winning chance after every move, as an area chart.
       var n = game.plies.length, pts = ["0,30", "0,15"];
       game.plies.forEach(function (ply, i) {
-        var w = ai.winChance(ply.review.scoreAfter);
-        if (ply.by === "b") w = 1 - w;
+        var w = ply.review ? ai.winChance(ply.review.scoreAfter) : 0.5;
+        if (ply.review && ply.by === "b") w = 1 - w;
         pts.push((((i + 1) / n) * 100).toFixed(2) + "," + (30 - w * 30).toFixed(2));
       });
       pts.push("100,30");

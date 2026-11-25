@@ -51,7 +51,8 @@
       "--ssc-base03": "#383838",
       "--ssc-homepage-sidebars-bg": "#0b0b0b1a",
       "--ssc-splashtext": "#e8e8e8",
-      "--darken-background": "#0b0b0b4d"
+      "--darken-background": "#0b0b0b4d",
+      "--ssc-scrim": "color-mix(in srgb, #141414 30%, transparent)"
     }
   },
   "ldev": {
@@ -1260,7 +1261,6 @@
    */
   var SSC_THEMES_NO_BG = {
     default: true,
-    deluxe: true,
     boringwhite: true,
     fairyblue: true,
   };

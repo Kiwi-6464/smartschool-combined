@@ -18,7 +18,7 @@ Required Notice: Copyright (c) 2026 js664. CijferReveal: https://github.com/js66
 - All rights to those parts stay with the Smartschool++ authors.
 
 ## 3D island art
-- `assets/islands/*.webp` are renders of models under CC BY 3.0. Authors and links: `assets/islands/CREDITS.md`.
+- `assets/islands/*.webp` (not used by the current version) are renders of models under CC BY 3.0. Authors and links: `assets/islands/CREDITS.md`.
 
 ## Farm art
 - `farm/assets/` uses models by Kenney (https://kenney.nl), CC0 1.0. See `farm/CREDITS.txt`.

@@ -294,9 +294,9 @@
   }
 
   var PERSONAS = [
-    { name: "Jules", face: "🦊", aggr: 1.25, loose: 1.15 },
-    { name: "Nora", face: "🐼", aggr: 0.8, loose: 0.9 },
-    { name: "Bas", face: "🐙", aggr: 1.0, loose: 1.0 },
+    { name: "Jules", face: "J", aggr: 1.25, loose: 1.15 },
+    { name: "Nora", face: "N", aggr: 0.8, loose: 0.9 },
+    { name: "Bas", face: "B", aggr: 1.0, loose: 1.0 },
   ];
 
   /** The AI: returns { a, to }. */
@@ -371,7 +371,7 @@
     ".pk-seat[data-turn='1'] .pk-plate { box-shadow: 0 0 0 2px var(--hb-gold), 0 0 22px var(--hb-gold); animation: pk-pulse 1.1s ease-in-out infinite; }",
     ".pk-seat[data-win='1'] .pk-plate { background: color-mix(in srgb, var(--hb-gold) 40%, #000); box-shadow: 0 0 0 2px var(--hb-gold), 0 0 30px var(--hb-gold); }",
     "@keyframes pk-pulse { 50% { box-shadow: 0 0 0 2px var(--hb-gold), 0 0 6px var(--hb-gold); } }",
-    ".pk-face { width: 34px; height: 34px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 20px; background: radial-gradient(circle at 35% 30%, #fff3, transparent 60%), var(--c, #556); box-shadow: inset 0 -3px 5px rgb(0 0 0 / .3); }",
+    ".pk-face { width: 34px; height: 34px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 800; color: #fff; background: var(--c, #556); }",
     ".pk-who { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; } .pk-who b { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .pk-who span { font-size: 11.5px; opacity: .85; font-variant-numeric: tabular-nums; }",
     ".pk-plate, .pk-tag { position: relative; z-index: 2; }",
     ".pk-tag { min-height: 16px; font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; padding: 1px 8px; border-radius: 99px; background: rgb(0 0 0 / .4); }",
@@ -419,7 +419,7 @@
       var seat = h("div", "pk-seat"); seat.setAttribute("data-s", String(i));
       var hole = h("div", "pk-hole");
       var plate = h("div", "pk-plate");
-      var face = h("div", "pk-face", i === 0 ? "😎" : PERSONAS[i - 1].face); face.style.setProperty("--c", FACE_COL[i]);
+      var face = h("div", "pk-face", i === 0 ? "Ik" : PERSONAS[i - 1].face); face.style.setProperty("--c", FACE_COL[i]);
       var who = h("div", "pk-who"); var nm = h("b", null, i === 0 ? "Jij" : PERSONAS[i - 1].name); var sk = h("span", null, "");
       who.appendChild(nm); who.appendChild(sk);
       plate.appendChild(face); plate.appendChild(who);
@@ -536,7 +536,7 @@
         s.el.setAttribute("data-win", sv.win ? "1" : "0");
         s.name.textContent = sv.name;
         s.stack.textContent = fmt(sv.stack) + (sv.allIn ? " · all-in" : "");
-        s.face.textContent = sv.face || "🙂";
+        s.face.textContent = sv.face || "?";
         s.dealer.hidden = !sv.dealer;
         s.tag.textContent = sv.label || "";
         if (sv.bet > 0) { s.bet.hidden = false; s.bet.removeAttribute("data-sweep"); s.betTxt.textContent = fmt(sv.bet); } else if (!s.bet.hidden && !s.bet.hasAttribute("data-sweep")) { s.bet.hidden = true; }
@@ -561,7 +561,7 @@
         seats: t.p.map(function (p, i) {
           var persona = i === human ? null : PERSONAS[i - 1];
           return {
-            name: i === human ? "Jij" : p.name, face: i === human ? "😎" : persona.face, stack: p.stack, bet: p.bet, folded: p.folded && !p.out, allIn: p.allIn,
+            name: i === human ? "Jij" : p.name, face: i === human ? "Ik" : persona.face, stack: p.stack, bet: p.bet, folded: p.folded && !p.out, allIn: p.allIn,
             dealer: t.button === i, toAct: t.cur === i, win: !!winners[i] && t.stage === "done",
             cards: p.hole.length ? p.hole : [null, null], faceUp: i === human ? p.hole.length > 0 : !!showdown && !p.folded,
             label: p.out ? "Weg" : (t.stage === "done" && p.won ? "+" + fmt(p.won) + (p.label ? " · " + p.label : "") : (p.folded ? "Past" : (showdown && p.label ? p.label : ""))),

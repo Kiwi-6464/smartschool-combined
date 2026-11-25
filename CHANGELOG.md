@@ -1,6 +1,66 @@
 # Changelog
 
-## 4.11.0
+## 5.10.1
+- Beveiliging: de muntregel in de database laat saldo nog maar groeien met 1 munt per milliseconde sinds de vorige opslag; de vaste +100.000 per opslag (eindeloos te herhalen) is weg. De extensie en tests/economy-sync.js gebruiken dezelfde grens.
+- Beveiliging: planten, huisdieren, tweede huisdieren en boerderijen krijgen een eigenaar (anonieme Firebase-id) zoals de munten. Records zonder eigenaar blijven schrijfbaar voor oudere versies tot hun eigenaar één keer opslaat; een record dat 30 dagen niet bijgewerkt is kan opnieuw geclaimd worden (bijvoorbeeld na herinstallatie).
+- Beveiliging: competitieweekenden. De database eist bij het aanmaken een start- en simulatietijd in de buurt van nu; de extensie weigert bovendien een week die niet bij de starttijd hoort, een speler die twee keer voorkomt en een kaartrust verder dan start + 9 dagen. Test: tests/weekend.js.
+- Beveiliging: leesbevestigingen van meldingen staan nu in een eigen knoop (announcementSeen), één keer schrijfbaar en alleen door de eigenaar leesbaar; een thema-afbeelding is na goedkeuring niet meer te wijzigen door de maker; lezen van de competitie en spelgegevens vraagt de anonieme aanmelding; de TI-84-host kan niet meer in een andere klas geclaimd worden. De regels werken pas nadat de eigenaar ze in Firebase publiceert.
+- Privacyverklaring bijgewerkt voor de nieuwe velden en leesbevestigingen.
+
+## 5.10.0
+- Hub-startpagina: elke optie is nu een kleine wereld met een eigen getekende scène bovenaan (speelhal, klas met grafiek, stadion, boerderij, schaakbord, rekentoestel), zonder losse eilandjes-iconen.
+
+## 5.9.0
+- Cube Dash-editor: voorbeeld van het gekozen onderdeel onder de muis, en een stippellijn die toont hoe ver en hoe hoog de kubus vanaf die plek springt.
+- Cube Dash-editor: nieuw tabblad Stukken met kant-en-klare onderdelen (trap, 3 spikes, pilaar, pad-sprong, brug), in één klik geplaatst.
+- Cube Dash-editor: sneltoetsen B, V en X voor bouwen, bewerken en wissen, 1-6 voor de tabbladen en Q/E voor het vorige of volgende onderdeel; in Wissen en Bewerken licht het onderdeel onder de muis op.
+
+## 5.8.0
+- Nieuw spel Mijnenveger in de speelhal: drie niveaus, de eerste klik is altijd veilig, rechtsklik of lang drukken zet een vlag, klik op een cijfer met genoeg vlaggen opent de buren. Munten bij game over zoals de andere spellen.
+
+## 5.7.0
+- Schaken: nieuw startscherm met de gekozen tegenstander groot links en de instellingen rechts.
+- Schaken: botniveaus 200, 600, 1000, 1400, 1800 en 2200; bots kiezen hun zet nu als een mens van dat niveau (beperkt vooruitkijken, kleine schommelingen in concentratie) in plaats van willekeurige blunders naast perfecte zetten.
+- Schaken: een gesleept stuk zweeft nu onder je cursor boven het bord.
+- Schaken: de analyse loopt niet meer vast in scherpe stellingen (tijdslimiet per zet; een fout bij één zet stopt de rest niet).
+
+## 5.6.0
+- Speelhal: elke spelkaart toont nu een volledige afbeelding in plaats van een klein icoon (eigen getekende scenes voor alle tien spellen).
+- Speelhal: de eigenaar kan eigen spelafbeeldingen in assets/games/ zetten; ontbreken ze (zoals in deze repo en de store-build), dan blijft de getekende scene staan.
+
+## 5.5.1
+- Fix: owner messages arrive much faster and are never lost. The extension now checks about every 20 seconds while a Smartschool tab is visible and right away when you return to the tab (was every 3 minutes, and not after a reload).
+- Fix: a message only counts as read when you close the popup; read messages are remembered by id instead of by time, so a clock that runs ahead or behind no longer hides a message, more than 5 waiting messages all arrive, a new install gets the unread messages of the last 14 days, and a message that failed to load comes back on the next check. Two open tabs no longer show the same popup at the same time.
+- Test: tests/announce.js. The privacy policy describes the new check interval and what is stored.
+
+## 5.5.0
+- Coins in every game: Dino pays 1 coin per 50 points and Blokken 1 per 150 points at game over (at most 40 per game), shown on the game-over card.
+- Cube Dash: beating a main level again pays a tenth of its reward, and a level of a classmate pays 5 coins if the run lasted at least 15 seconds.
+- Chess: beating a bot pays 20 coins per bot rank (1 to 6), a draw 5 per rank; games shorter than 10 moves pay nothing. The coins show on the result card.
+
+## 5.4.1
+- Cube Dash: the camera no longer moves up and down when you jump, and it shows more of the level (less zoomed in).
+
+## 5.4.0
+- Cube Dash feels less stiff: the cube squashes when it lands and stretches when it jumps, the camera follows a little up and down and looks further ahead after a speed portal, the ground line pulses on the beat, the selector background slides along when you change level, and buttons and cards spring when pressed.
+- Cube Dash: the level-complete screen plays in steps (title, stars, stats, buttons), and the editor shows a short pop where you place something. All of it is off with "reduce motion"; the physics, levels and solver are unchanged.
+
+## 5.3.0
+- Hub design: one motion language for every view (views slide in, cards rise one after another with a small spring), press feedback on cards, icons and arrows that move on hover, the same focus ring everywhere, a skeleton loader instead of "Laden…" and a designed error state. Everything stands still with "reduce motion".
+
+## 5.2.0
+- Arcade: two new games, loaded only when you open them (hub-arcade3.js). Dino: an endless runner with an own-drawn little dinosaur with a school bag; jump over cacti (hold for a higher jump), duck under birds, it gets faster, day and night swap every 700 points, personal record. Blokken: a falling-blocks stacker with a 7-piece bag, rotation with wall kicks, hold, the next 3 pieces, a ghost piece, soft and hard drop, levels every 10 rows and a row score.
+- Both games: choose "Venster" or "Volledig scherm" on the start screen, pause with P, on-screen buttons on touch screens; scores are a personal record only (no coins).
+- Tests: tests/dino.js (jump, duck, collision, spawn gaps, speed cap, a bot that must reach 1500) and tests/blocks.js (bag, spawn, walls, wall kicks, line clear and score, levels, hold, lock, ghost, game over).
+
+## 5.1.0
+- Cube Dash: rebuilt as a fullscreen view inside the Hub (no side panel), with a level selector that shows one big card at a time (arrows, difficulty face, stars, coin reward, normal and practice progress bars) and a "Gemaakt door klasgenoten" tab that opens the forum.
+- Cube Dash: new play view with a HUD on top (progress, pause, practice toggle, checkpoint button), the attempt counter in the level itself, a death explosion with a shock ring, a pause menu and a level-complete screen with stars, attempts, jumps and time.
+- Cube Dash editor: fullscreen grid with Build / Edit / Delete, object pages (blocks, half blocks, spikes, pads and orbs, portals, colours), tap or swipe placing, a camera you drag, undo and redo, saving up to 8 levels on this device, loading, upload to the forum, and Testen from the camera position.
+- Cube Dash: level format v3 adds half blocks and colour triggers (background and ground fade to another colour); levels without them are still saved as v2, and v2 levels still load. The forum accepts both.
+- Cube Dash: level 4 has an original name now ("Basisritme").
+
+## 5.0.0
 - Unboxing: new "Guess the grade" style (you see the test and its maximum, pick a score, and the closer you are the more coins you get, then the walkout plays) and a "Random" option that picks a different style every time.
 - Farm: the order board now asks for your own teachers' names (from your grades; "Leerkracht <name>"), and pens can be upgraded twice (chickens, cows and pigs: 10 and then 20 animals, with a bigger building each time, if there is room). Buildings can be rotated.
 - Fix: coins an admin changed in the database no longer revert when you refresh the page (a separate admin timestamp is compared before a device overwrites the server value; database rules updated, deploy them yourself).
@@ -16,6 +76,17 @@
 - Guess the grade: the guess screen and the result popup now live in their own shadow root, so the theme stylesheet can no longer turn their text dark on dark; texts are larger and brighter. The result popup is glassy and blurred, disappears by itself after 4.5 s, on a click, and when the reveal closes.
 - Light themes: the pencil, gear and Islands icons in the top bar were white on a light bar and are now drawn in the bar's text colour. Widget error messages take a darker or lighter red depending on the theme. Hovered cards no longer scale (scaled cards re-rendered their text soft).
 - The head-and-shoulders silhouette on the FIFA cards is gone.
+- Forum for class 5D-TWE (Islands > Arcade > Cube Dash > Level-forum, and Settings > Appearance > Thema-forum): students build Cube Dash levels in a small editor (only levels proven beatable can be uploaded) and upload complete themes (name, five colours, optional wallpaper); everyone in the class votes up or down, and the owner approves themes before they show. Levels from the forum give no coins. New database rules under `forum` (deploy them yourself); the wallpaper of a theme is stored apart so the list stays small.
+- Farm: upgrading a pen now grows it around its old spot, removes roads that are in the way and only says there is no room when a building, field or decoration blocks it (before, it almost always refused). Admin board: the buttons per student are Opslaan and the infinity button; Vrijgeven moved to the Info page with an explanation.
+- Coins: the admin board has no upper limit any more (up to 10^15) and a button for unlimited coins (a student then sees an infinity sign and nothing is spent). Coins are now harder to cheat with: a balance belongs to one anonymous account, the database rules limit how fast a balance may grow, coins are only won after a real click or key press (not from scripted events), and a balance edited in browser storage is cut back to what the database accepts. A browser extension runs on the player's own computer, so this makes cheating hard and bounded, not impossible. New database rules, deploy them yourself; the admin board has a Vrijgeven button for a student who changes browser.
+- Forum and level builder redone: the level editor is now a grid you paint on (pick a part, click or drag, right click erases, undo, an example button, scrolling, test, a check that the level can be beaten, upload). The forum shows a picture, length and obstacle count of every level, big vote buttons and a Nieuw level bouwen button; themes show a small preview. There is a Forum button in the top bar of the Hub (class 5D-TWE and the owner), the class is read with the same check the league uses, and the database rules allow bigger levels.
+- Stereo Madness rebuilt with what is known about the original: only cube and ship, no pads, orbs or gravity portals, about 89 seconds, two ship parts with diagonal corridors. The real object data is not public, so it is still not an exact copy.
+- Cube Dash: physics constants of the original game and a fourth level in the style of Stereo Madness (an approximation, not a copy of the real level data). Farm: fixed the "Nu klaar" button of the plants. Themes: the Smartschool++ wallpapers are back and the default theme has its own background.
+- Farm: when you upgrade a coop, cow pen or pig pen only the fenced yard grows (a little per step: coop 4x4 then 5x5, cows 5x4 then 6x5, pigs 4x4 then 5x5); the building keeps its original size, and the animals walk inside the new fence. New yard sprites for all three pens.
+- Cube Dash: new look (skyline in two parallax layers, glowing ground line and portals, shaded blocks and spikes, a beat pulse), level 1 rewritten as a gentle tutorial (no triple spikes, no orbs; the test requires it to be beatable with 130 ms of timing error, levels 2 and 3 with 80 ms), two new levels, Neonstad and Chaos (all proven beatable by the test), and a difficulty label and length in the level list.
+- Forum: now opens in front of the Islands window (it was behind it), and the posts are cards in a grid with a bigger level picture, the author and time, and the buttons at the bottom; search box, sort, an "only mine" filter and a refresh button; labels for best level, new, yours and difficulty (from the level itself); level and theme counts on the tabs; clearer empty states and keyboard focus rings.
+- Look: emoji and text glyphs used as icons (admin board, forum, Forum button, announcement, farm buttons, poker avatars) are replaced by one set of line icons; the Islands hub lost the drifting colour blobs, grid, gradient title, floating islands, sweeping card borders and springy hover effects and now uses flat panels with one corner radius; the admin board and forum are flatter too; the farm buttons are flat colours without gloss.
+- The "Islands" screen is gone: the top-bar button is now called "Hub" and opens a plain list of options (Arcade, School, Stadion, Boerderij, Schaken, Rekentoestel), each with a simple line icon, a title and one line of text. The 3D island pictures are no longer loaded or shipped in the store zips.
 - Edge/Chrome review: the extension also runs on a public demo site with fake data (`demo/`), and there is a privacy policy (PRIVACY.md), a disclaimer and a third-party credits list (NOTICE.md).
 
 ## 4.10.0

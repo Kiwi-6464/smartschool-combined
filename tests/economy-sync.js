@@ -1,4 +1,5 @@
 // Checks the coin sync rule from hub.js: an admin edit (newer adminSetAt) survives a page refresh.
+// Also checks the coin protections: only trusted clicks earn coins, a tampered balance is cut back to what the database rules allow, and an admin's unlimited balance never runs out.
 // Runs the real code slice between two markers in hub.js against a fake server. node tests/economy-sync.js
 const fs = require("fs"), path = require("path"), assert = require("assert");
 const src = fs.readFileSync(path.join(__dirname, "..", "hub.js"), "utf8");
@@ -8,18 +9,27 @@ assert(a > 0 && b > a, "markers not found in hub.js");
 const slice = src.slice(a, b);
 
 function run(local, server) {
+  const listeners = {};
+  const document = { addEventListener(t, fn) { listeners[t] = fn; } };
   const store = { sscUserEconomy_u1: local };
   const db = { economies: { u1: server } };
   const chrome = { runtime: { lastError: null, sendMessage(msg, cb) {
     if (msg.type === "ssc:stateGet") return setTimeout(() => cb({ ok: true, state: db.economies.u1 || null }), 0);
-    // mimic the rules: a non-admin may only echo the stored adminSetAt
-    const cur = db.economies.u1 && db.economies.u1.adminSetAt ? db.economies.u1.adminSetAt : 0;
-    if (msg.state.adminSetAt !== cur) return setTimeout(() => cb({ ok: false, error: "http", status: 401 }), 0);
-    db.economies.u1 = Object.assign({}, msg.state); setTimeout(() => cb({ ok: true }), 0);
+    // mimic the rules (database.rules.json, economies): the owner account only, adminSetAt and unlimited are echoed, growth is bounded
+    const old = db.economies.u1, n = Object.assign({}, msg.state, { authUid: "A" }), refuse = () => setTimeout(() => cb({ ok: false, error: "http", status: 401 }), 0);
+    if (old && old.authUid && old.authUid !== "A") return refuse();
+    if (n.adminSetAt !== (old && old.adminSetAt ? old.adminSetAt : 0)) return refuse();
+    if (n.unlimited !== (old && old.unlimited ? old.unlimited : 0)) return refuse();
+    if (old) {
+      const el = n.updatedAt - old.updatedAt;
+      if (el < 0 || n.coins > old.coins + Math.min(el, 3600000)) return refuse();
+    } else if (n.coins > 200000) return refuse();
+    db.economies.u1 = n; setTimeout(() => cb({ ok: true }), 0);
   } } };
-  const make = new Function("chrome", "storageGet", "storageSet", "userKeySuffix",
-    slice + "; return { loadArcade: loadArcade, saveArcade: saveArcade, get: function () { return arcade; }, set: function (c) { arcade.coins = c; } };");
-  const api = make(chrome, (keys) => Promise.resolve(Object.fromEntries(keys.map((k) => [k, store[k]]))), (k, v) => { store[k] = v; }, () => Promise.resolve("u1"));
+  const make = new Function("chrome", "storageGet", "storageSet", "userKeySuffix", "document", "fmt",
+    slice + "; return { loadArcade: loadArcade, saveArcade: saveArcade, coinTake: coinTake, coinGive: coinGive, get: function () { return arcade; }, set: function (c) { arcade.coins = c; } };");
+  const api = make(chrome, (keys) => Promise.resolve(Object.fromEntries(keys.map((k) => [k, store[k]]))), (k, v) => { store[k] = v; }, () => Promise.resolve("u1"), document, (n) => String(n));
+  api.gesture = (trusted) => { ["pointerdown", "keydown", "click"].forEach((t) => listeners[t]({ isTrusted: trusted })); };
   return { api, db };
 }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -43,5 +53,45 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   t.api.set(950); t.api.saveArcade(); await wait(400);
   assert.strictEqual(t.api.get().coins, 7, "open page must adopt the admin value on its next save");
   assert.strictEqual(t.db.economies.u1.coins, 7, "server must keep the admin value");
+
+  // 4) a balance edited in browser storage is cut back to what the database would accept (server 1000 coins, saved a second ago)
+  const now = Date.now();
+  t = run({ coins: 1e12, peak: 1e12, updatedAt: now, adminSetAt: 0 }, { coins: 1000, peak: 1000, updatedAt: now - 1000, authUid: "A" });
+  await t.api.loadArcade(); await wait(20);
+  assert(t.api.get().coins <= 1000 + 1000 + 50, "tampered local balance is cut back, got " + t.api.get().coins);
+
+  // 5) the database refuses a jump the rules do not allow, and a different account cannot write the balance at all
+  t = run({ coins: 1000, peak: 1000, updatedAt: now, adminSetAt: 0 }, { coins: 1000, peak: 1000, updatedAt: now - 1000, authUid: "A" });
+  await t.api.loadArcade(); await wait(20);
+  t.api.set(5000000); t.api.saveArcade(); await wait(400);
+  assert.strictEqual(t.db.economies.u1.coins, 1000, "a +5 million jump is refused by the rules");
+  // a fixed +100000 jump per write no longer exists: growth follows the time since the last saved write
+  t = run({ coins: 1000, peak: 1000, updatedAt: now, adminSetAt: 0 }, { coins: 1000, peak: 1000, updatedAt: now - 1000, authUid: "A" });
+  await t.api.loadArcade(); await wait(20);
+  t.api.set(101000); t.api.saveArcade(); await wait(400);
+  assert.strictEqual(t.db.economies.u1.coins, 1000, "+100000 right after a save is refused");
+  t = run({ coins: 1000, peak: 1000, updatedAt: now, adminSetAt: 0 }, { coins: 1000, peak: 1000, updatedAt: now - 1000, authUid: "SOMEONE-ELSE" });
+  await t.api.loadArcade(); t.api.set(1200); t.api.saveArcade(); await wait(400);
+  assert.strictEqual(t.db.economies.u1.coins, 1000, "another account cannot overwrite a balance it does not own");
+
+  // 6) coins are only won after a real click or key press, never from synthetic events
+  t = run({ coins: 1000, peak: 1000, updatedAt: now, adminSetAt: 0 }, null);
+  await t.api.loadArcade(); await wait(20);
+  assert.strictEqual(t.api.coinGive(500), false, "no coins without any user gesture");
+  t.api.gesture(false);
+  assert.strictEqual(t.api.coinGive(500), false, "a synthetic (untrusted) event does not count");
+  t.api.gesture(true);
+  assert.strictEqual(t.api.coinGive(500), true, "a real click lets the win through");
+  assert.strictEqual(t.api.get().coins, 1500, "coins added");
+  assert.strictEqual(t.api.coinTake(2000), false, "cannot spend more than you have");
+
+  // 7) unlimited (set by the admin board): never runs out, nothing is added, stays unlimited after a refresh
+  t = run({ coins: 5, peak: 5, updatedAt: 100, adminSetAt: 0 }, { coins: 1e15, peak: 1e15, updatedAt: 200, adminSetAt: 9000, unlimited: 1, authUid: "A" });
+  await t.api.loadArcade(); await wait(20);
+  t.api.gesture(true);
+  assert.strictEqual(t.api.get().unlimited, 1, "unlimited is taken from the server");
+  assert.strictEqual(t.api.coinTake(1e9), true, "spending works");
+  assert.strictEqual(t.api.get().coins, 1e15, "an unlimited balance does not go down");
+  assert.strictEqual(t.api.coinGive(50), false, "and does not go up either");
   console.log("economy-sync: ok");
 })().catch((e) => { console.error(e); process.exit(1); });
