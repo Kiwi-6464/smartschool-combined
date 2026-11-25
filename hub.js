@@ -152,10 +152,10 @@
 
   /*
    * Coins can only be changed through coinTake / coinGive. Winning needs a real (trusted) click or key in the last two minutes, so a script
-   * that fires synthetic events cannot farm coins. The database rules (database.rules.json, "economies") bound how fast a balance may grow
-   * and tie it to one anonymous account; allowedCoins() below applies the same bound to this device, so a balance edited in browser
-   * storage is cut back to what the database would accept the next time the Hub loads. A browser extension runs on the player's own
-   * computer, so this makes cheating hard and bounded, it cannot make it impossible.
+   * that fires synthetic events cannot farm coins. The database rules (database.rules.json, "economies") tie a balance to one anonymous
+   * account and let it grow through a credit bucket (CREDIT_CAP, refilled 1 coin per 10 ms): a big honest win fits in the bucket, repeating
+   * it does not. A balance is NEVER cut back here: what the database does not accept yet stays on this device and is synced in steps as the
+   * bucket refills. A browser extension runs on the player's own computer, so this makes cheating bounded, it cannot make it impossible.
    */
   var lastGesture = 0;
   ["pointerdown", "keydown", "click"].forEach(function (t) {
@@ -181,11 +181,29 @@
   function coinText(n) {
     return arcade.unlimited ? "∞" : fmt(n);
   }
-  /** The most the database rules accept as the next balance: the saved one + 1 coin per millisecond since it was saved (at most an hour). No fixed jump: repeating it per write was unbounded. */
-  function allowedCoins(server, now) {
-    if (!server) return 200000;
-    if (num(server.unlimited, 0)) return num(server.coins, 0);
-    return num(server.coins, 0) + Math.max(0, Math.min(3600000, now - num(server.updatedAt, now)));
+  /* The last record the database accepted for this account (coins, updatedAt, credit); null while there is none. */
+  var syncBase = null;
+  var CREDIT_CAP = 5000000;
+  function takeBase(server) {
+    syncBase = server ? { coins: num(server.coins, 0), updatedAt: num(server.updatedAt, 0), credit: server.credit === undefined || server.credit === null ? undefined : num(server.credit, 0) } : null;
+  }
+  /** The credit the rules give at `updatedAt`: what was left + 1 coin per 10 ms since the last accepted write (at most an hour), never above the cap. */
+  function creditAt(updatedAt) {
+    var left = syncBase && syncBase.credit !== undefined ? syncBase.credit : CREDIT_CAP;
+    var dt = syncBase ? Math.max(0, Math.min(3600000, updatedAt - syncBase.updatedAt)) : 0;
+    return Math.min(CREDIT_CAP, left + dt / 10);
+  }
+  /** What to send: the whole balance when the database takes it, otherwise as much as the credit allows now (the rest follows later). */
+  function economyToSend() {
+    var coins = arcade.coins, credit = CREDIT_CAP;
+    if (!syncBase) {
+      if (!arcade.unlimited) coins = Math.min(coins, 200000);
+    } else {
+      var av = creditAt(arcade.updatedAt), grow = arcade.unlimited ? 0 : Math.max(0, coins - syncBase.coins);
+      if (grow > av) { grow = Math.floor(av); coins = syncBase.coins + grow; }
+      credit = Math.floor(av - grow);
+    }
+    return { coins: coins, peak: arcade.peak, barn: arcade.barn, toys: arcade.toys, fert: arcade.fert, updatedAt: arcade.updatedAt, adminSetAt: arcade.adminSetAt, unlimited: arcade.unlimited, credit: credit };
   }
 
   /** True when the server copy was changed by an admin after this device last saw it. */
@@ -223,20 +241,12 @@
         if (economyUid === "local") return null;
         return askBackground({ type: "ssc:stateGet", kind: "economy", userId: economyUid }).then(function (reply) {
           var server = reply && reply.ok && reply.state;
+          if (reply && reply.ok) takeBase(server);
           if (server && (num(server.updatedAt, 0) > arcade.updatedAt || adminNewer(server))) {
             takeEconomy(Object.assign({ best: arcade.best }, server));
             storageSet(arcadeKey, snapshot());
           } else if (reply && reply.ok && arcade.updatedAt) {
             pushEconomy();
-          }
-          if (reply && reply.ok && !arcade.unlimited) {
-            var cap = allowedCoins(server || null, Date.now());
-            if (arcade.coins > cap) {
-              arcade.coins = cap;
-              arcade.peak = Math.max(arcade.coins, Math.min(arcade.peak, cap));
-              arcade.updatedAt = Date.now();
-              storageSet(arcadeKey, snapshot());
-            }
           }
         });
       });
@@ -252,17 +262,17 @@
   function pushEconomy() {
     if (!economyUid || economyUid === "local") return;
     var send = function () {
-      askBackground({
-        type: "ssc:stateSave", kind: "economy", userId: economyUid,
-        state: { coins: arcade.coins, peak: arcade.peak, barn: arcade.barn, toys: arcade.toys, fert: arcade.fert, updatedAt: arcade.updatedAt, adminSetAt: arcade.adminSetAt, unlimited: arcade.unlimited },
-      }).then(function (reply) {
+      var state = economyToSend();
+      askBackground({ type: "ssc:stateSave", kind: "economy", userId: economyUid, state: state }).then(function (reply) {
+        if (reply && reply.ok) takeBase(state);
         // The rules refuse a write that would overwrite an admin edit: read it and take it.
-        if (reply && reply.ok === false && reply.error === "http") adoptAdmin();
+        else if (reply && reply.ok === false && reply.error === "http") adoptAdmin();
       });
     };
     var adoptAdmin = function () {
       return askBackground({ type: "ssc:stateGet", kind: "economy", userId: economyUid }).then(function (reply) {
         var server = reply && reply.ok && reply.state;
+        if (reply && reply.ok) takeBase(server);
         if (!adminNewer(server)) return false;
         takeEconomy(Object.assign({ best: arcade.best }, server));
         storageSet(arcadeKey, snapshot());

@@ -585,7 +585,7 @@ var STATE_KINDS = {
 STATE_KINDS.economy = {
   node: "economies",
   required: "updatedAt",
-  numbers: ["coins", "peak", "barn", "toys", "fert", "updatedAt", "adminSetAt", "unlimited"],
+  numbers: ["coins", "peak", "barn", "toys", "fert", "updatedAt", "adminSetAt", "unlimited", "credit"],
   // authUid: the anonymous Firebase account that owns the balance; only that account (or an admin) may change it (see database.rules.json).
   strings: { authUid: /^[A-Za-z0-9_-]{0,64}$/ },
 };
@@ -607,6 +607,7 @@ function cleanState(kind, value) {
     var v = Number(value[k]);
     out[k] = isFinite(v) && v >= 0 ? Math.min(v, 1e15) : 0;
   });
+  if (kind === "economy" && !isFinite(Number(value.credit))) delete out.credit; // older clients send none: the rules treat that as a full bucket
   if (!(out[spec.required] > 0)) return null;
   var ok = true;
   Object.keys(spec.strings).forEach(function (k) {

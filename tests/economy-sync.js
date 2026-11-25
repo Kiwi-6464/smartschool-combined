@@ -3,6 +3,7 @@
 // Runs the real code slice between two markers in hub.js against a fake server. node tests/economy-sync.js
 const fs = require("fs"), path = require("path"), assert = require("assert");
 const src = fs.readFileSync(path.join(__dirname, "..", "hub.js"), "utf8");
+const evalRule = require("./rules-eval.js"), rules = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "database.rules.json"), "utf8")).rules;
 const a = src.indexOf("var ARCADE_KEY");
 const b = src.indexOf("/* The farm spends the same coins");
 assert(a > 0 && b > a, "markers not found in hub.js");
@@ -15,15 +16,10 @@ function run(local, server) {
   const db = { economies: { u1: server } };
   const chrome = { runtime: { lastError: null, sendMessage(msg, cb) {
     if (msg.type === "ssc:stateGet") return setTimeout(() => cb({ ok: true, state: db.economies.u1 || null }), 0);
-    // mimic the rules (database.rules.json, economies): the owner account only, adminSetAt and unlimited are echoed, growth is bounded
+    // the real rules (database.rules.json, economies): owner account only, adminSetAt/unlimited echoed, growth bounded by the credit bucket
     const old = db.economies.u1, n = Object.assign({}, msg.state, { authUid: "A" }), refuse = () => setTimeout(() => cb({ ok: false, error: "http", status: 401 }), 0);
-    if (old && old.authUid && old.authUid !== "A") return refuse();
-    if (n.adminSetAt !== (old && old.adminSetAt ? old.adminSetAt : 0)) return refuse();
-    if (n.unlimited !== (old && old.unlimited ? old.unlimited : 0)) return refuse();
-    if (old) {
-      const el = n.updatedAt - old.updatedAt;
-      if (el < 0 || n.coins > old.coins + Math.min(el, 3600000)) return refuse();
-    } else if (n.coins > 200000) return refuse();
+    const r = rules.economies.$userId, c = { data: old || null, newData: n, uid: "A", now: Date.now(), key: "u1" };
+    if (!evalRule(r[".write"], c) || !evalRule(r[".validate"], c)) return refuse();
     db.economies.u1 = n; setTimeout(() => cb({ ok: true }), 0);
   } } };
   const make = new Function("chrome", "storageGet", "storageSet", "userKeySuffix", "document", "fmt",
@@ -54,25 +50,34 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.strictEqual(t.api.get().coins, 7, "open page must adopt the admin value on its next save");
   assert.strictEqual(t.db.economies.u1.coins, 7, "server must keep the admin value");
 
-  // 4) a balance edited in browser storage is cut back to what the database would accept (server 1000 coins, saved a second ago)
+  // 4) a balance edited in browser storage is NOT cut back (nobody loses coins); the database only gets what the credit bucket allows
   const now = Date.now();
   t = run({ coins: 1e12, peak: 1e12, updatedAt: now, adminSetAt: 0 }, { coins: 1000, peak: 1000, updatedAt: now - 1000, authUid: "A" });
-  await t.api.loadArcade(); await wait(20);
-  assert(t.api.get().coins <= 1000 + 1000 + 50, "tampered local balance is cut back, got " + t.api.get().coins);
+  await t.api.loadArcade(); await wait(50);
+  assert.strictEqual(t.api.get().coins, 1e12, "the local balance is never cut back");
+  assert(t.db.economies.u1.coins <= 1000 + 5000000 + 200 && t.db.economies.u1.coins > 1000, "the database got at most one bucket, got " + t.db.economies.u1.coins);
 
-  // 5) the database refuses a jump the rules do not allow, and a different account cannot write the balance at all
+  // 5) a big honest win fits in the bucket at once (all on black), and a different account cannot write the balance at all
+  t = run({ coins: 1000000, peak: 1000000, updatedAt: now - 5000, adminSetAt: 0 }, { coins: 1000000, peak: 1000000, updatedAt: now - 5000, authUid: "A" });
+  await t.api.loadArcade(); await wait(20);
+  t.api.set(2000000); t.api.saveArcade(); await wait(400);
+  assert.strictEqual(t.db.economies.u1.coins, 2000000, "doubling 1 million right after a save is accepted");
+  // repeating wins empties the bucket: the database stops at about one bucket, the player keeps everything locally
   t = run({ coins: 1000, peak: 1000, updatedAt: now, adminSetAt: 0 }, { coins: 1000, peak: 1000, updatedAt: now - 1000, authUid: "A" });
   await t.api.loadArcade(); await wait(20);
-  t.api.set(5000000); t.api.saveArcade(); await wait(400);
-  assert.strictEqual(t.db.economies.u1.coins, 1000, "a +5 million jump is refused by the rules");
-  // a fixed +100000 jump per write no longer exists: growth follows the time since the last saved write
-  t = run({ coins: 1000, peak: 1000, updatedAt: now, adminSetAt: 0 }, { coins: 1000, peak: 1000, updatedAt: now - 1000, authUid: "A" });
-  await t.api.loadArcade(); await wait(20);
-  t.api.set(101000); t.api.saveArcade(); await wait(400);
-  assert.strictEqual(t.db.economies.u1.coins, 1000, "+100000 right after a save is refused");
+  for (let i = 0; i < 8; i++) { t.api.set(t.api.get().coins + 1000000); t.api.saveArcade(); await wait(300); }
+  assert.strictEqual(t.api.get().coins, 1000 + 8000000, "the player keeps every coin locally");
+  assert(t.db.economies.u1.coins <= 1000 + 5000000 + 1500, "the database stops near one bucket, got " + t.db.economies.u1.coins);
   t = run({ coins: 1000, peak: 1000, updatedAt: now, adminSetAt: 0 }, { coins: 1000, peak: 1000, updatedAt: now - 1000, authUid: "SOMEONE-ELSE" });
   await t.api.loadArcade(); t.api.set(1200); t.api.saveArcade(); await wait(400);
   assert.strictEqual(t.db.economies.u1.coins, 1000, "another account cannot overwrite a balance it does not own");
+  // a record from an older version (no credit field) accepts growth at the base rate only, and omitting credit cannot reset a used bucket
+  const legacy = { coins: 1000, updatedAt: now - 1000, authUid: "A", adminSetAt: 0, unlimited: 0 };
+  const rc = { uid: "A", now, key: "u1", newData: { coins: 1000 + 100000, updatedAt: now, authUid: "A", adminSetAt: 0, unlimited: 0 } };
+  assert.strictEqual(evalRule(rules.economies.$userId[".validate"], Object.assign({ data: legacy }, rc)), false, "an old client cannot jump +100000 without a credit");
+  const used = Object.assign({}, legacy, { credit: 0 });
+  rc.newData = { coins: 900, updatedAt: now, authUid: "A", adminSetAt: 0, unlimited: 0 };
+  assert.strictEqual(evalRule(rules.economies.$userId[".validate"], Object.assign({ data: used }, rc)), false, "dropping the credit field does not refill the bucket");
 
   // 6) coins are only won after a real click or key press, never from synthetic events
   t = run({ coins: 1000, peak: 1000, updatedAt: now, adminSetAt: 0 }, null);

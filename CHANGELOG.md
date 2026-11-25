@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.10.2
+- Fix: munten kunnen nooit meer teruggezet of afgenomen worden door de beveiliging. Een grote winst (bijvoorbeeld alles op zwart) wordt niet meer teruggeknipt: de database geeft elk saldo een tegoed (maximaal 5 miljoen, 1 munt per 10 ms erbij), een winst tot dat tegoed wordt meteen opgeslagen en de rest volgt stapsgewijs, terwijl je lokaal alles houdt en kunt blijven spelen. Dezelfde winst herhalen om te valsspelen leegt het tegoed.
+- Oudere versies zonder tegoedveld blijven werken, alleen met de basissnelheid van de database; een leeggemaakt tegoed kan niet worden verversd door het veld weg te laten.
+- Test: tests/economy-sync.js draait nu de echte regeltekst uit database.rules.json (tests/rules-eval.js) tegen de extensiecode.
+
 ## 5.10.1
 - Beveiliging: de muntregel in de database laat saldo nog maar groeien met 1 munt per milliseconde sinds de vorige opslag; de vaste +100.000 per opslag (eindeloos te herhalen) is weg. De extensie en tests/economy-sync.js gebruiken dezelfde grens.
 - Beveiliging: planten, huisdieren, tweede huisdieren en boerderijen krijgen een eigenaar (anonieme Firebase-id) zoals de munten. Records zonder eigenaar blijven schrijfbaar voor oudere versies tot hun eigenaar één keer opslaat; een record dat 30 dagen niet bijgewerkt is kan opnieuw geclaimd worden (bijvoorbeeld na herinstallatie).
