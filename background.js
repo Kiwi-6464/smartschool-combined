@@ -281,7 +281,7 @@ function leagueGet(className) {
   return rtdbRequest("GET", ["leagues", className]).then(function (res) {
     if (!res.ok) return { ok: false, error: "http", status: res.status };
     var data = res.data && typeof res.data === "object" ? res.data : {};
-    return { ok: true, members: data.members || {}, matches: data.matches || {} };
+    return { ok: true, members: data.members || {}, matches: data.matches || {}, penalties: data.penalties || {} };
   }, function () {
     return { ok: false, error: "network" };
   });
@@ -655,6 +655,42 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   request.then(sendResponse, function () {
     sendResponse({ ok: false, error: "network" });
   });
+  return true;
+});
+
+/*
+ * Admin: list every economy record (the rules only let an admin uid read the whole node) so the board can spot tampered balances,
+ * and put a visible point penalty on a league member (leagues/{class}/penalties/{userId}, admin write only; 0 points withdraws it).
+ */
+chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
+  if (!msg || msg.type !== "ssc:economyList") return;
+  rtdbRequest("GET", ["economies"]).then(function (res) {
+    if (!res.ok) return { ok: false, error: "http", status: res.status };
+    var out = {}, data = res.data && typeof res.data === "object" ? res.data : {};
+    Object.keys(data).slice(0, 5000).forEach(function (id) {
+      var v = data[id];
+      if (!STATE_USER_RX.test(id) || !v || typeof v !== "object") return;
+      out[id] = { coins: Number(v.coins) || 0, peak: Number(v.peak) || 0, unlimited: v.unlimited ? 1 : 0, updatedAt: Number(v.updatedAt) || 0 };
+    });
+    return { ok: true, items: out };
+  }).then(sendResponse, function () { sendResponse({ ok: false, error: "network" }); });
+  return true;
+});
+
+chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
+  if (!msg || msg.type !== "ssc:adminPenalty") return;
+  var className = typeof msg.className === "string" ? msg.className.trim() : "";
+  var userId = typeof msg.userId === "string" ? msg.userId.trim() : "";
+  var points = Number(msg.points);
+  var reason = typeof msg.reason === "string" ? msg.reason.trim().slice(0, 80) : "";
+  if (!validClassName(className) || !self.sscLeague.classAllowed(className) || !STATE_USER_RX.test(userId) || !(points >= 0 && points <= 100 && points % 1 === 0)) {
+    sendResponse({ ok: false, error: "bad_request" });
+    return;
+  }
+  var path = ["leagues", className, "penalties", userId];
+  (points === 0 ? rtdbRequest("DELETE", path) : rtdbRequest("PUT", path, { points: points, at: Date.now(), reason: reason })).then(function (res) {
+    return res.ok ? { ok: true } : { ok: false, error: "http", status: res.status };
+  }).then(sendResponse, function () { sendResponse({ ok: false, error: "network" }); });
   return true;
 });
 

@@ -99,14 +99,93 @@
     return s;
   }
 
-  /* The options on the home view: a simple line icon, a title and one line of text. */
-  var OPTIONS = [
-    { id: "arcade", c: "var(--hb-acc)", title: "Arcade", sub: "Elf spellen. Verbreek je records.", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 8h10a4 4 0 0 1 4 4v1.5a3 3 0 0 1-5.4 1.8L14.5 14h-5l-1.1 1.3A3 3 0 0 1 3 13.5V12a4 4 0 0 1 4-4zM8 10.5v3M6.5 12h3M15.5 11.5h.01M17.5 13h.01"/></svg>' },
-    { id: "school", c: "var(--hb-blue)", title: "School", sub: "Je punten en evaluaties.", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V11M12 20V4M19 20v-6"/></svg>' },
-    { id: "stadion", c: "var(--hb-green)", title: "Stadion", sub: "Je team en de competitie.", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4.5h8V10a4 4 0 0 1-8 0zM8 6.5H5.2c0 2.2 1 3.6 3 4M16 6.5h2.8c0 2.2-1 3.6-3 4M12 14v3.5M8.5 20h7M9.5 17.5h5"/></svg>' },
-    { id: "farm", c: "var(--hb-orange)", title: "Boerderij", sub: "Zaai, oogst, bak en lever bestellingen.", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20v-8M12 12c0-3-2.5-5-6-5 0 3 2.5 5 6 5zM12 14c0-3 2.5-5 6-5 0 3-2.5 5-6 5z"/></svg>' },
-    { id: "chess", c: "var(--hb-gold)", title: "Schaken", sub: "Tegen bots of een vriend.", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4a2.6 2.6 0 1 0 0 5.2A2.6 2.6 0 0 0 12 4zM10 10h4M10.3 10c0 3-2.3 4-2.3 7h8c0-3-2.3-4-2.3-7M7 20h10"/></svg>' },
-    { id: "calc", c: "var(--hb-red)", title: "Rekentoestel", sub: "Programma's op je rekenmachine.", icon: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h12v17H6zM8.5 7h7v3h-7zM9 13.5h.01M12 13.5h.01M15 13.5h.01M9 17h.01M12 17h.01M15 17h.01"/></svg>' },
+  /* Island art: 3D renders (Blender, poly.pizza CC-BY models, see assets/islands/CREDITS.md) in assets/islands/<id>.webp. */
+  /*
+   * The stadium and the calculator keep their original hand-drawn SVG islands;
+   * the other four use the 3D renders (assets/islands, see CREDITS.md).
+   */
+  function islandSvg(id, top, object) {
+    var g = "hub" + id;
+    return (
+      '<svg viewBox="0 0 240 205" aria-hidden="true"><defs>' +
+      '<linearGradient id="' + g + 't" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + top[0] + '"/><stop offset="1" stop-color="' + top[1] + '"/></linearGradient>' +
+      '<linearGradient id="' + g + 'r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8a6a52"/><stop offset=".55" stop-color="#5b4334"/><stop offset="1" stop-color="#2e2119"/></linearGradient>' +
+      '<radialGradient id="' + g + 'h" cx=".38" cy=".3" r=".7"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>' +
+      "</defs>" +
+      '<path d="M24 118C30 146 70 160 96 176c12 8 16 22 24 23 8-1 14-15 26-24 26-15 64-29 70-57z" fill="url(#' + g + 'r)"/>' +
+      '<path d="M120 199c8-1 14-15 26-24 26-15 64-29 70-57l-48 24-30 30z" fill="#000" opacity=".22"/>' +
+      '<path d="M24 118c6 28 46 42 72 58l-14-36z" fill="#fff" opacity=".07"/>' +
+      '<path d="M96 176l24 23 18-27-20-20z" fill="#000" opacity=".1"/>' +
+      '<path d="M24 118a96 28 0 0 0 192 0v9a96 28 0 0 1-192 0z" fill="' + top[2] + '"/>' +
+      '<ellipse cx="120" cy="118" rx="96" ry="28" fill="url(#' + g + 't)"/>' +
+      '<ellipse cx="120" cy="118" rx="96" ry="28" fill="url(#' + g + 'h)"/>' +
+      '<path d="M40 128l3 9 4-7M190 130l2 8 4-6M80 140l3 7 3-6" fill="' + top[2] + '"/>' +
+      '<path d="M26 170l9-7 9 4-2 9-10 3z" fill="#6b5241"/><path d="M35 163l9 4-2 9z" fill="#000" opacity=".25"/>' +
+      '<path d="M196 158l7-5 7 3-1 7-8 2z" fill="#6b5241"/>' +
+      object +
+      "</svg>"
+    );
+  }
+
+  var SVG_ART = {
+    stadion: function () {
+      return islandSvg("t", ["#7be08e", "#33a552", "#26803f"],
+        '<defs><linearGradient id="hubtw" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e5e7eb"/><stop offset="1" stop-color="#9ca3af"/></linearGradient>' +
+        '<linearGradient id="hubtp" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#22c55e"/><stop offset=".5" stop-color="#4ade80"/><stop offset="1" stop-color="#16a34a"/></linearGradient>' +
+        '<linearGradient id="hubtl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff7c2" stop-opacity=".75"/><stop offset="1" stop-color="#fff7c2" stop-opacity="0"/></linearGradient></defs>' +
+        '<path d="M60 52l-14 52h28zM180 52l-14 52h28z" fill="url(#hubtl)"/>' +
+        '<ellipse cx="120" cy="116" rx="72" ry="14" fill="#000" opacity=".16"/>' +
+        '<path d="M50 96a70 25 0 0 0 140 0v12a70 25 0 0 1-140 0z" fill="#6b7280"/>' +
+        '<ellipse cx="120" cy="96" rx="70" ry="25" fill="url(#hubtw)"/>' +
+        '<ellipse cx="120" cy="96" rx="61" ry="20" fill="none" stroke="#fff" stroke-opacity=".55" stroke-dasharray="3 3"/>' +
+        '<ellipse cx="120" cy="97" rx="50" ry="15" fill="url(#hubtp)"/>' +
+        '<ellipse cx="120" cy="97" rx="40" ry="10.5" fill="none" stroke="#fff" stroke-opacity=".85" stroke-width="1.2"/>' +
+        '<path d="M120 86.5v21" stroke="#fff" stroke-opacity=".85" stroke-width="1.2"/>' +
+        '<ellipse cx="120" cy="97" rx="6" ry="2.6" fill="none" stroke="#fff" stroke-opacity=".85" stroke-width="1.1"/>' +
+        '<circle cx="128" cy="99" r="2.2" fill="#fff"/>' +
+        '<path d="M60 104V52M180 104V52" stroke="#4b5563" stroke-width="2.5"/>' +
+        '<rect x="52" y="46" width="16" height="8" rx="2" fill="#374151"/><rect x="172" y="46" width="16" height="8" rx="2" fill="#374151"/>' +
+        '<circle class="hub-lamp" cx="56" cy="50" r="2" fill="#fffbe0"/><circle class="hub-lamp" cx="64" cy="50" r="2" fill="#fffbe0"/>' +
+        '<circle class="hub-lamp" cx="176" cy="50" r="2" fill="#fffbe0"/><circle class="hub-lamp" cx="184" cy="50" r="2" fill="#fffbe0"/>' +
+        '<path d="M96 72l4-12M140 72l-4-12" stroke="#ef4444" stroke-width="2"/><path d="M100 60l8 2-8 3zM136 60l-8 2 8 3z" fill="#ef4444"/>'
+      );
+    },
+    calc: function () {
+      var keys = "";
+      var colors = ["#3b4556", "#3b4556", "#3b4556", "#5b7fa8"];
+      for (var r = 0; r < 5; r++) {
+        for (var c = 0; c < 4; c++) {
+          var fill = r === 0 ? "#7dd3fc" : c === 3 ? colors[3] : colors[c];
+          keys += '<rect x="' + (100 + c * 11) + '" y="' + (70 + r * 8) + '" width="8" height="5" rx="1.6" fill="' + fill + '"/>';
+        }
+      }
+      return islandSvg("c", ["#c7d2e0", "#8fa0b8", "#6b7a92"],
+        '<defs><linearGradient id="hubcb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a4558"/><stop offset="1" stop-color="#121722"/></linearGradient>' +
+        '<linearGradient id="hubcs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d7f5e9"/><stop offset="1" stop-color="#9fd8c3"/></linearGradient></defs>' +
+        '<ellipse cx="124" cy="121" rx="38" ry="8" fill="#000" opacity=".2"/>' +
+        '<g transform="rotate(-6 120 70)">' +
+        '<path d="M148 22l8 4v92l-8 2z" fill="#0b0f17"/>' +
+        '<rect x="94" y="18" width="56" height="102" rx="9" fill="url(#hubcb)"/>' +
+        '<rect x="94.5" y="18.5" width="55" height="101" rx="8.5" fill="none" stroke="#fff" stroke-opacity=".14"/>' +
+        '<rect x="100" y="26" width="44" height="32" rx="3" fill="url(#hubcs)"/>' +
+        '<path d="M102 46h40M122 28v28" stroke="#1d4d3f" stroke-opacity=".3" stroke-width=".8"/>' +
+        '<path class="hub-graph" d="M102 50c5 0 6-18 12-18s7 22 13 22 7-14 13-14 3 4 4 4" fill="none" stroke="#0f5132" stroke-width="1.6" stroke-linecap="round"/>' +
+        '<text x="100" y="66" font-size="5" font-weight="800" fill="#cbd5e1" font-family="system-ui, sans-serif">TI-84 Plus CE</text>' +
+        keys +
+        '<circle cx="122" cy="114" r="3" fill="#2a3242"/>' +
+        "</g>"
+      );
+    },
+  };
+
+  /* c1 / c2 tint each island from the theme's own palette. */
+  var ISLANDS = [
+    { id: "arcade", kicker: "Spellen", title: "Arcade", sub: "Elf spellen, één speelhal. Verbreek je records.", c1: "var(--hb-acc)", c2: "var(--hb-red)" },
+    { id: "school", kicker: "Resultaten", title: "School", sub: "Je punten en evaluaties.", c1: "var(--hb-blue)", c2: "var(--hb-acc)" },
+    { id: "stadion", kicker: "Ultimate Team", title: "Stadion", sub: "Je team en de competitie.", c1: "var(--hb-green)", c2: "var(--hb-gold)" },
+    { id: "farm", kicker: "Bouw & oogst", title: "Boerderij", sub: "Zaai, oogst, bak en lever bestellingen.", c1: "var(--hb-orange)", c2: "var(--hb-red)" },
+    { id: "chess", kicker: "Denksport", title: "Schaken", sub: "Tegen bots of een vriend.", c1: "var(--hb-ink)", c2: "var(--hb-acc)" },
+    { id: "calc", kicker: "TI-84", title: "Rekentoestel", sub: "Programma's op je rekenmachine.", c1: "var(--hb-blue)", c2: "var(--hb-ink)" },
   ];
 
   /* ================================================================ */
@@ -532,93 +611,83 @@
   /* ================================================================ */
 
 
-  /*
-   * The home "worlds": one small drawn place per option (own artwork), shown above its title.
-   * viewBox 200x90 with "slice", so it fills the card at any width.
-   */
-  function worldArt(id) {
-    function R(x, y, w, hh, f, more) { return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + hh + '" fill="' + f + '"' + (more || "") + "/>"; }
-    function wrap(defs, body) { return '<svg viewBox="0 0 200 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs>' + defs + "</defs>" + body + "</svg>"; }
-    function sky(gid, a, b) { return '<linearGradient id="' + gid + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + a + '"/><stop offset="1" stop-color="' + b + '"/></linearGradient>'; }
-    if (id === "arcade") {
-      var stars = "";
-      for (var i = 0; i < 14; i++) stars += '<circle cx="' + ((i * 37) % 200) + '" cy="' + ((i * 23) % 50 + 4) + '" r="' + (i % 3 ? 0.8 : 1.3) + '" fill="#fff" opacity=".55"/>';
-      return wrap(sky("wa-a", "#2a1660", "#120a2c"), R(0, 0, 200, 90, "url(#wa-a)") + stars + R(0, 74, 200, 16, "#0c0720") +
-        '<g class="wa-float"><rect x="84" y="20" width="32" height="56" rx="4" fill="#3d2a8a"/><rect x="88" y="26" width="24" height="18" rx="2" fill="#0b1630"/>' +
-        '<path d="M92 39l4-6 4 3 4-7 4 10" stroke="#5ef2c8" stroke-width="1.6" fill="none"/><rect x="90" y="50" width="20" height="8" rx="2" fill="#2a1c66"/>' +
-        '<circle cx="95" cy="54" r="2.2" fill="#ff5d8f"/><circle cx="104" cy="54" r="2.2" fill="#ffd23d"/><rect x="84" y="16" width="32" height="6" rx="2" fill="#ff5d8f"/></g>' +
-        '<g fill="#ffd23d"><circle cx="40" cy="58" r="7"/><circle cx="160" cy="48" r="5"/></g><g fill="#c99a12"><circle cx="40" cy="58" r="4.5"/><circle cx="160" cy="48" r="3"/></g>' +
-        '<text x="140" y="22" font-size="9" font-weight="900" fill="#5ef2c8" font-family="system-ui, sans-serif" opacity=".9">PLAY</text>');
+  function attachTilt(card, tilt, shine) {
+    var frame = 0;
+    var px = 0.5;
+    var py = 0.5;
+    function apply() {
+      frame = 0;
+      tilt.style.transform = "rotateX(" + ((0.5 - py) * 9).toFixed(2) + "deg) rotateY(" + ((px - 0.5) * 12).toFixed(2) + "deg)";
+      shine.style.transform = "translate3d(" + (px * 100).toFixed(1) + "%, " + (py * 100).toFixed(1) + "%, 0)";
     }
-    if (id === "school") {
-      var bars = "", vals = [52, 64, 58, 76, 70, 84];
-      vals.forEach(function (v, k) { bars += R(34 + k * 22, 78 - v * 0.6, 14, v * 0.6, k === 5 ? "#2f6fd6" : "#9cc0ff", ' rx="3"'); });
-      return wrap(sky("wa-s", "#eef4ff", "#dce8ff"), R(0, 0, 200, 90, "url(#wa-s)") +
-        '<g stroke="#c4d6f5" stroke-width="1">' + [24, 40, 56, 72].map(function (y) { return '<path d="M20 ' + y + 'H180"/>'; }).join("") + "</g>" + bars +
-        '<path d="M41 50L63 42L85 46L107 32L129 36L151 24" fill="none" stroke="#1d46c4" stroke-width="2" stroke-linejoin="round"/>' +
-        '<g class="wa-float"><rect x="148" y="10" width="38" height="20" rx="6" fill="#1d46c4"/><text x="167" y="24.5" text-anchor="middle" font-size="11" font-weight="900" fill="#fff" font-family="system-ui, sans-serif">8,4</text></g>');
-    }
-    if (id === "stadion") {
-      return wrap(sky("wa-t", "#3aa35b", "#22803f"), R(0, 0, 200, 90, "#1b2a44") + R(0, 0, 200, 26, "#26385a") +
-        '<g fill="#3b5585">' + [14, 40, 66, 92, 118, 144, 170].map(function (x) { return '<circle cx="' + x + '" cy="12" r="5"/><circle cx="' + (x + 13) + '" cy="20" r="5"/>'; }).join("") + "</g>" +
-        '<path d="M-10 90L22 30H178L210 90z" fill="url(#wa-t)"/><path d="M100 30V90M58 30L44 90M142 30L156 90" stroke="#fff" stroke-opacity=".25" stroke-width="1"/>' +
-        '<ellipse cx="100" cy="58" rx="22" ry="8" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1.3"/><path d="M22 30H178" stroke="#fff" stroke-opacity=".6" stroke-width="1.3"/>' +
-        '<g class="wa-float"><circle cx="128" cy="66" r="6" fill="#fff"/><path d="M128 61l3 2.5-1.2 3.6h-3.6L125 63.5z" fill="#1b2a44"/></g>' +
-        '<rect x="86" y="24" width="28" height="8" fill="none" stroke="#fff" stroke-width="1.4"/>');
-    }
-    if (id === "farm") {
-      var rows = "";
-      for (var r = 0; r < 5; r++) rows += '<path d="M' + (20 + r * 4) + ' ' + (62 + r * 6) + 'H' + (120 - r * 2) + '" stroke="#6b4a1e" stroke-width="2.4" stroke-linecap="round"/>';
-      return wrap(sky("wa-f", "#bfe6ff", "#eaf7ff"), R(0, 0, 200, 90, "url(#wa-f)") + '<circle cx="168" cy="18" r="9" fill="#ffd36b"/>' +
-        '<path d="M0 54Q50 40 100 52T200 48V90H0z" fill="#8cc63f"/><path d="M0 62Q60 54 120 62T200 60V90H0z" fill="#6fae2f"/>' +
-        '<path d="M14 60H130L140 90H6z" fill="#a8743a"/>' + rows +
-        '<g class="wa-float">' + [32, 52, 72, 92].map(function (x) { return '<path d="M' + x + ' 64c-3-5 0-9 0-9s3 4 0 9z" fill="#3c9a2e"/>'; }).join("") + "</g>" +
-        '<path d="M150 44l14-12 14 12v22h-28z" fill="#d94a3a"/><path d="M146 46l18-16 18 16" fill="none" stroke="#fff" stroke-width="2"/><rect x="158" y="52" width="12" height="14" fill="#7a2a20"/>');
-    }
-    if (id === "chess") {
-      var sq = "";
-      for (var yy = 0; yy < 4; yy++) for (var xx = 0; xx < 10; xx++) {
-        var y0 = 50 + yy * 10, sx = 1 + yy * 0.18, x0 = 100 + (xx - 5) * 20 * sx;
-        sq += '<path d="M' + x0.toFixed(1) + ' ' + y0 + 'h' + (20 * sx).toFixed(1) + 'l' + (2 * (xx - 4.5) * 0.18).toFixed(1) + ' 10h' + (-20 * (sx + 0.18)).toFixed(1) + 'z" fill="' + ((xx + yy) % 2 ? "#6b4a2c" : "#e9d4b0") + '"/>';
-      }
-      var king = '<path d="M98 16v6M95 19h6M93 46c0-8-6-11-6-17 0-3 2-5 5-5 2 0 4 2 6 4 2-2 4-4 6-4 3 0 5 2 5 5 0 6-6 9-6 17z" fill="#f4efe4" stroke="#1b2430" stroke-width="1.6" stroke-linejoin="round"/><rect x="90" y="46" width="20" height="5" rx="1.5" fill="#f4efe4" stroke="#1b2430" stroke-width="1.6"/>';
-      var pawn = '<circle cx="146" cy="36" r="5" fill="#1b2430"/><path d="M140 52c0-6 3-9 6-11 3 2 6 5 6 11z" fill="#1b2430"/>';
-      return wrap(sky("wa-c", "#3a2a1c", "#1c140c"), R(0, 0, 200, 90, "url(#wa-c)") + sq + '<g transform="translate(0 4)"><g class="wa-float">' + king + "</g></g>" + pawn);
-    }
-    // calc
-    return wrap(sky("wa-k", "#ffe4e4", "#ffd0d0"), R(0, 0, 200, 90, "url(#wa-k)") + R(0, 70, 200, 20, "#e8b4a0") +
-      '<g class="wa-float"><rect x="72" y="8" width="56" height="74" rx="7" fill="#2b3340"/><rect x="78" y="14" width="44" height="22" rx="2" fill="#b9d88a"/>' +
-      '<path d="M80 32Q90 14 100 26T120 18" fill="none" stroke="#2b3340" stroke-width="1.5"/>' +
-      [0, 1, 2, 3].map(function (r2) { return [0, 1, 2, 3].map(function (c2) { return R(79 + c2 * 11, 42 + r2 * 9, 8, 6, r2 === 3 && c2 === 3 ? "#d93f3f" : "#4a5466", ' rx="1.5"'); }).join(""); }).join("") + "</g>" +
-      '<path d="M150 70c4-12 14-18 22-18" stroke="#2b3340" stroke-width="2" fill="none" stroke-dasharray="3 3"/>');
+    card.addEventListener("pointermove", function (e) {
+      if (e.pointerType === "touch") return;
+      var r = card.getBoundingClientRect();
+      px = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+      py = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+      card.setAttribute("data-hover", "1");
+      if (!frame) frame = requestAnimationFrame(apply);
+    });
+    card.addEventListener("pointerleave", function () {
+      card.removeAttribute("data-hover");
+      if (frame) cancelAnimationFrame(frame);
+      frame = 0;
+      tilt.style.transform = "";
+    });
   }
 
-  function optionCard(def, i) {
-    var card = h("div", "opt opt--" + def.id);
+  function islandCard(def, i) {
+    var card = h("div", "isl isl--" + def.id);
     card.setAttribute("role", "button");
     card.setAttribute("tabindex", "0");
     card.setAttribute("aria-label", def.title + ": " + def.sub);
     card.style.setProperty("--i", String(i));
-    card.style.setProperty("--c", def.c);
-    var ico = h("span", "opt-ico");
-    ico.innerHTML = def.icon; // fixed markup from this file
-    var text = h("div", "opt-text");
-    text.appendChild(h("h3", "opt-title", def.title));
-    text.appendChild(h("p", "opt-sub", def.sub));
-    var meta = h("div", "opt-meta");
+    card.style.setProperty("--c1", def.c1);
+    card.style.setProperty("--c2", def.c2);
+
+    var tilt = h("div", "isl-tilt");
+    tilt.appendChild(h("div", "isl-glass"));
+    var text = h("div", "isl-text");
+    text.appendChild(h("span", "isl-kicker", def.kicker));
+    text.appendChild(h("h3", "isl-title", def.title));
+    text.appendChild(h("p", "isl-sub", def.sub));
+    var meta = h("div", "isl-meta");
     text.appendChild(meta);
-    var go = h("span", "opt-go");
+    tilt.appendChild(text);
+
+    var art = h("div", "isl-art");
+    var float = h("div", "isl-float");
+    if (SVG_ART[def.id]) float.innerHTML = SVG_ART[def.id](); // fixed markup from this file
+    else {
+      var img = h("img");
+      img.src = chrome.runtime.getURL("assets/islands/" + def.id + ".webp");
+      img.alt = "";
+      img.decoding = "async";
+      img.draggable = false;
+      float.appendChild(img);
+    }
+    art.appendChild(h("div", "isl-shadow"));
+    art.appendChild(float);
+    tilt.appendChild(art);
+
+    var go = h("span", "isl-go");
     go.appendChild(icon(ARROW_RIGHT));
-    var no = h("span", "opt-no", String(i + 1).padStart(2, "0"));
-    var scene = h("div", "opt-scene");
-    scene.innerHTML = worldArt(def.id); // fixed markup from this file
-    var body = h("div", "opt-body");
-    body.appendChild(ico); body.appendChild(text); body.appendChild(go);
-    card.appendChild(scene); card.appendChild(no); card.appendChild(body);
+    tilt.appendChild(go);
+
+    var shineWrap = h("div", "isl-shine");
+    var shine = h("i");
+    shineWrap.appendChild(shine);
+    tilt.appendChild(shineWrap);
+    card.appendChild(tilt);
+    attachTilt(card, tilt, shine);
 
     function activate() {
-      // Esc or a second click must not open a view twice or in a closed hub.
-      if (isOpen() && view === "home" && card.isConnected) ACTIONS[def.id]();
+      card.setAttribute("data-press", "1");
+      setTimeout(function () {
+        card.removeAttribute("data-press");
+        // Esc or a second click during the press animation must not open a view twice or in a closed hub.
+        if (isOpen() && view === "home" && card.isConnected) ACTIONS[def.id]();
+      }, 140);
     }
     card.addEventListener("click", activate);
     card.addEventListener("keydown", function (e) {
@@ -631,7 +700,7 @@
   }
 
   function chip(text, cls) {
-    return h("span", "opt-chip" + (cls ? " " + cls : ""), text);
+    return h("span", "isl-chip" + (cls ? " " + cls : ""), text);
   }
 
   var homeToken = 0;
@@ -672,22 +741,22 @@
     var grid = h("div", "hub-home hub-view");
     if (access.calc) grid.setAttribute("data-calc", "1");
     var metas = {};
-    OPTIONS.filter(function (def) {
+    ISLANDS.filter(function (def) {
       return def.id !== "calc" || access.calc;
     }).forEach(function (def, i) {
       if (def.id === "stadion" && !access.league) def = Object.assign({}, def, { sub: "Je team en je kaarten." });
-      var c = optionCard(def, i);
+      var c = islandCard(def, i);
       metas[def.id] = c.meta;
       grid.appendChild(c.node);
     });
     stageEl.appendChild(grid);
 
-    // Live facts on the options.
+    // Live facts on the islands.
     ["Snake", "2048", "Mines", "Plinko", "Roulette", "Blackjack"].forEach(function (n) {
       metas.arcade.appendChild(chip(n));
     });
     Promise.all([loadArcade(), widgetBest()]).then(function (out) {
-      var coins = chip(coinText(arcade.coins) + " munten", "opt-chip--gold");
+      var coins = chip(coinText(arcade.coins) + " munten", "isl-chip--gold");
       metas.arcade.appendChild(coins);
       if (out[1].snake) metas.arcade.appendChild(chip("Snake-record " + fmt(out[1].snake)));
     });
@@ -702,7 +771,7 @@
         metas.farm.appendChild(chip(f));
       });
     });
-    var first = grid.querySelector(".opt");
+    var first = grid.querySelector(".isl");
     if (first) setTimeout(function () {
       if (isOpen() && view === "home") first.focus({ preventScroll: true });
     }, 60);
@@ -1753,20 +1822,70 @@
 
     /* the wide chess card: size the render by height so it never leaves the card */
 
-    /* home: a compact grid of small items (icon, title, one line), each with its own accent colour */
-    ".hub-home { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); align-content: start; }",
-    ".opt { position: relative; display: flex; align-items: center; gap: 14px; height: 84px; padding: 0 16px; border-radius: 12px; cursor: pointer; outline: none;",
-    "  background: var(--hb-bg2); box-shadow: inset 0 0 0 1px var(--line); transition: transform .15s ease, box-shadow .15s ease; animation: hub-view-in .25s ease-out both; animation-delay: calc(var(--i) * 30ms); }",
-    ".opt:hover, .opt:focus-visible { transform: translate(-2px, -2px); box-shadow: inset 0 0 0 1.5px var(--c), 4px 4px 0 var(--c); }",
-    ".opt:active { transform: none; box-shadow: inset 0 0 0 1.5px var(--c); }",
-    ".opt-no { display: none; }",
-    ".opt-ico { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; color: var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); }",
-    ".opt-ico svg { width: 24px; height: 24px; display: block; }",
-    ".opt-text { flex: 1; min-width: 0; }",
-    ".opt-title { margin: 0; font-size: 16px; font-weight: 750; letter-spacing: -.015em; }",
-    ".opt-sub { margin: 2px 0 0; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
-    ".opt-meta { display: none; }",
-    ".opt-go { flex: none; color: var(--muted); transition: transform .15s ease, color .15s ease; } .opt:hover .opt-go { color: var(--c); transform: translateX(3px); }",
+    /* islands grid */
+    ".hub-home { flex: 1; display: grid; gap: 20px; grid-template-columns: repeat(4, minmax(0, 1fr));",
+    "  grid-template-rows: repeat(2, minmax(260px, 1fr)); grid-template-areas: 'arcade arcade school stadion' 'arcade arcade farm chess'; }",
+    /* only when the calculator is allowed (set by hub.js): it becomes the wide bar underneath */
+    ".hub-home[data-calc] { grid-template-rows: repeat(2, minmax(260px, 1fr)) minmax(200px, auto);",
+    "  grid-template-areas: 'arcade arcade school stadion' 'arcade arcade farm chess' 'calc calc calc calc'; }",
+    ".isl--arcade { grid-area: arcade; } .isl--school { grid-area: school; } .isl--stadion { grid-area: stadion; }",
+    ".isl--farm { grid-area: farm; } .isl--chess { grid-area: chess; } .isl--calc { grid-area: calc; min-height: 200px; }",
+    "@media (max-width: 980px) { .hub-home, .hub-home[data-calc] { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: minmax(250px, auto);",
+    "  grid-template-areas: 'arcade arcade' 'school stadion' 'farm chess'; } .hub-home[data-calc] { grid-template-areas: 'arcade arcade' 'school stadion' 'farm chess' 'calc calc'; }",
+    "  .hub-shell { padding: 18px 16px 28px; } .hub-clock { display: none; } }",
+    "@media (max-width: 560px) { .hub-home, .hub-home[data-calc] { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'arcade' 'school' 'stadion' 'farm' 'chess'; }",
+    "  .hub-home[data-calc] { grid-template-areas: 'arcade' 'school' 'stadion' 'farm' 'chess' 'calc'; } .isl--arcade { min-height: 320px; } }",
+
+    ".isl { position: relative; perspective: 1100px; cursor: pointer; outline: none; border-radius: 30px; min-height: 250px;",
+    "  animation: isl-in .8s cubic-bezier(.2,.9,.25,1) both; animation-delay: calc(var(--i) * 70ms + 60ms); }",
+    "@keyframes isl-in { from { opacity: 0; transform: translate3d(0, 46px, 0) scale(.94); } }",
+    ".isl-tilt { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform .7s cubic-bezier(.2,.9,.25,1); }",
+    ".isl[data-hover] .isl-tilt { transition: transform .18s ease-out; }",
+    ".isl[data-press] .isl-tilt { transform: scale(.97) !important; transition: transform .12s ease; }",
+    ".isl-glass { position: absolute; inset: 0; border-radius: 30px;",
+    "  background: linear-gradient(155deg, var(--hb-fill2), var(--hb-fill) 52%),",
+    "    radial-gradient(110% 80% at 88% 100%, color-mix(in srgb, var(--c1) 40%, transparent), transparent 62%),",
+    "    radial-gradient(80% 70% at 0% 0%, color-mix(in srgb, var(--c2) 24%, transparent), transparent 60%), var(--hb-glass);",
+    "  box-shadow: inset 0 1px 0 var(--hb-hi), inset 0 0 0 1px var(--line),",
+    "    0 34px 60px -26px var(--hb-shade), 0 14px 30px -18px color-mix(in srgb, var(--c1) 60%, transparent); }",
+    ".isl-glass::after { content: ''; position: absolute; inset: 0; border-radius: inherit; opacity: 0; transition: opacity .3s ease;",
+    "  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c1) 60%, var(--hb-hi)), 0 0 40px -6px color-mix(in srgb, var(--c1) 55%, transparent); }",
+    ".isl:hover .isl-glass::after, .isl:focus-visible .isl-glass::after { opacity: 1; }",
+    ".isl-text { position: absolute; left: 24px; top: 22px; right: 24px; transform: translateZ(28px); pointer-events: none; }",
+    ".isl-kicker { display: inline-block; font-size: 10.5px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; padding: 4px 9px; border-radius: 99px;",
+    "  color: var(--hb-ink); background: color-mix(in srgb, var(--c1) 22%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c1) 40%, transparent); }",
+    ".isl-title { margin: 10px 0 2px; font-size: 25px; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; color: var(--hb-ink); }",
+    ".isl--arcade .isl-title { font-size: 40px; }",
+    ".isl-sub { margin: 0; max-width: 62%; font-size: 13px; color: var(--muted); }",
+    ".isl--arcade .isl-sub { max-width: 46%; font-size: 14.5px; }",
+    ".isl-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; max-width: 64%; }",
+    ".isl--arcade .isl-meta { max-width: 46%; margin-top: 18px; }",
+    ".isl-chip { font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 99px; color: var(--hb-ink); background: var(--hb-fill2);",
+    "  box-shadow: inset 0 0 0 1px var(--line); white-space: nowrap; animation: hub-view-in .4s ease both; }",
+    ".isl-chip--gold { color: var(--hb-black); background: var(--hb-gold); box-shadow: none; }",
+    ".isl-art { position: absolute; right: 3%; bottom: 4%; width: 54%; max-width: 230px; transform: translateZ(64px); pointer-events: none; }",
+    ".isl--arcade .isl-art { right: 3%; bottom: 8%; width: 56%; max-width: 470px; }",
+    /* the wide chess card: size the render by height so it never leaves the card */
+    ".isl--calc .isl-art { width: auto; height: 86%; max-width: none; right: 4%; bottom: 6%; } .isl--calc .isl-float, .isl--calc .isl-float img { height: 100%; width: auto; }",
+    ".isl-float { position: relative; animation: isl-bob 6.5s ease-in-out infinite; animation-delay: calc(var(--i) * -1.3s); will-change: transform; }",
+    ".isl-float img { display: block; width: 100%; height: auto; user-select: none; }",
+    ".isl-float svg { display: block; width: 100%; height: auto; overflow: visible; }",
+    ".isl--stadion .isl-art { width: 64%; max-width: 270px; }",
+    ".isl--calc .isl-float svg { height: 100%; width: auto; }",
+    ".hub-lamp { animation: hub-lamp 3s ease-in-out infinite; } @keyframes hub-lamp { 50% { opacity: .55; } }",
+    ".isl-shadow { position: absolute; left: 22%; right: 22%; bottom: -6%; height: 12%; border-radius: 50%;",
+    "  background: radial-gradient(closest-side, var(--hb-shade), transparent); animation: isl-shadow 6.5s ease-in-out infinite; animation-delay: calc(var(--i) * -1.3s); }",
+    "@keyframes isl-bob { 0%, 100% { transform: translate3d(0, 0, 0) rotate(-.7deg); } 50% { transform: translate3d(0, -12px, 0) rotate(.7deg); } }",
+    "@keyframes isl-shadow { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(.8); opacity: .6; } }",
+    ".isl:hover .isl-float { animation-duration: 3.2s; }",
+    ".isl-go { position: absolute; left: 24px; bottom: 22px; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;",
+    "  transform: translateZ(40px); color: var(--hb-on-acc); background: var(--c1);",
+    "  box-shadow: 0 10px 20px -8px var(--c1), inset 0 1px 0 var(--hb-hi); transition: transform .3s cubic-bezier(.3,1.6,.5,1); }",
+    ".isl:hover .isl-go { transform: translateZ(40px) translateX(4px) scale(1.08); }",
+    ".isl-shine { position: absolute; inset: 0; border-radius: 30px; overflow: hidden; pointer-events: none; transform: translateZ(1px); }",
+    ".isl-shine i { position: absolute; left: -40%; top: -40%; width: 80%; height: 80%; border-radius: 50%; opacity: 0; transition: opacity .3s ease;",
+    "  background: radial-gradient(closest-side, var(--hb-hi), transparent); }",
+    ".isl[data-hover] .isl-shine i { opacity: 1; }",
     "@media (max-width: 980px) { .hub-shell { padding: 18px 16px 28px; } .hub-clock { display: none; } }",
 
     /* sub views */
@@ -1880,10 +1999,28 @@
     ".ssc-calc-empty { padding: 24px 8px; text-align: center; font-style: italic; color: var(--muted); }",
 
     "/* liquid glass: the backdrop is bent by a noise displacement map, then frosted */",
+    ".isl { animation: isl-in .8s cubic-bezier(.2,.9,.25,1) both, isl-bob 8s ease-in-out infinite;",
+    "  animation-delay: calc(var(--i) * 70ms + 60ms), calc(var(--i) * -1.3s); }",
+    "@keyframes isl-bob { 50% { translate: 0 -5px; } }",
+    ".isl-tilt { transition: transform .7s cubic-bezier(.34,1.56,.64,1); }",
+    ".isl-glass { background: linear-gradient(155deg, var(--hb-fill2), transparent 52%),",
+    "    radial-gradient(110% 80% at 88% 100%, color-mix(in srgb, var(--c1) 40%, transparent), transparent 62%),",
+    "    radial-gradient(80% 70% at 0% 0%, color-mix(in srgb, var(--c2) 24%, transparent), transparent 60%),",
+    "    color-mix(in srgb, var(--hb-bg) 36%, transparent);",
+    "  -webkit-backdrop-filter: blur(14px) saturate(1.7); backdrop-filter: blur(14px) saturate(1.7);",
+    "  box-shadow: inset 0 1.5px 0 color-mix(in srgb, white 26%, transparent), inset 0 -1px 0 color-mix(in srgb, black 22%, transparent),",
+    "    inset 0 0 0 1px var(--line), inset 0 0 26px -8px color-mix(in srgb, white 14%, transparent),",
+    "    0 34px 60px -26px var(--hb-shade), 0 14px 30px -18px color-mix(in srgb, var(--c1) 60%, transparent); }",
+    ".isl-glass::before { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;",
+    "  background: linear-gradient(125deg, color-mix(in srgb, white 12%, transparent), transparent 24%, transparent 76%, color-mix(in srgb, white 5%, transparent)); }",
     ".gc { transition: transform .5s cubic-bezier(.34,1.56,.64,1), box-shadow .35s ease; }",
     ".hub-view { animation: hub-view-in .55s cubic-bezier(.34,1.56,.64,1) both; }",
     ".hub-back, .hub-round { transition: background .2s ease, transform .45s cubic-bezier(.34,1.56,.64,1); }",
     ".pz-close { display: grid; place-items: center; }",
+    ".isl-glass { box-shadow: inset 0 1.5px 0 color-mix(in srgb, white 30%, transparent), inset 0 -1px 0 color-mix(in srgb, black 22%, transparent),",
+    "    inset 0 0 0 1px color-mix(in srgb, var(--c1) 55%, var(--hb-hi)), inset 0 0 34px -8px color-mix(in srgb, var(--c1) 45%, transparent),",
+    "    0 0 38px -8px color-mix(in srgb, var(--c1) 70%, transparent), 0 34px 60px -26px var(--hb-shade); }",
+    ".isl-glass::after { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c1) 80%, white), 0 0 60px -4px color-mix(in srgb, var(--c1) 85%, transparent); }",
     ".gc, .hg-panel { box-shadow: inset 0 1.5px 0 color-mix(in srgb, white 24%, transparent), inset 0 0 0 1px var(--line), inset 0 0 26px -10px color-mix(in srgb, white 12%, transparent), 0 26px 50px -26px var(--hb-shade); }",
     ".hub button { transition: translate .4s cubic-bezier(.34,1.56,.64,1), scale .4s cubic-bezier(.34,1.56,.64,1), background .2s ease, box-shadow .25s ease, opacity .15s ease; }",
     ".hub button:hover:not(:disabled) { translate: 0 -1px; } .hub button:active:not(:disabled) { scale: .96; }",
@@ -1923,11 +2060,9 @@
        skeleton loading, a designed error state and the same focus ring everywhere. The reduced-motion rule above switches the motion off. */
     ".hub-view { animation: hub-sheet .32s cubic-bezier(.2, .8, .2, 1) both; }",
     "@keyframes hub-sheet { from { opacity: 0; transform: translate3d(0, 10px, 0); } }",
-    ".opt, .gc { animation: hub-rise .46s cubic-bezier(.2, .9, .3, 1.18) both; animation-delay: calc(var(--i, 0) * 38ms + 60ms); }",
+    ".gc { animation: hub-rise .46s cubic-bezier(.2, .9, .3, 1.18) both; animation-delay: calc(var(--i, 0) * 38ms + 60ms); }",
     "@keyframes hub-rise { from { opacity: 0; transform: translate3d(0, 14px, 0) scale(.98); } }",
-    ".opt:active, .gc:active { transform: translate(0, 0) scale(.985); box-shadow: inset 0 0 0 1.5px var(--c); transition-duration: .06s; }",
-    ".opt-ico svg { transition: transform .35s cubic-bezier(.3, 1.6, .5, 1); } .opt:hover .opt-ico svg { transform: translateY(-1px) rotate(-8deg) scale(1.08); }",
-    ".opt-go { transition: transform .25s cubic-bezier(.3, 1.6, .5, 1), color .15s; } .opt:hover .opt-go { transform: translateX(3px); color: var(--c); }",
+    ".gc:active { transform: translate(0, 0) scale(.985); box-shadow: inset 0 0 0 1.5px var(--c); transition-duration: .06s; }",
     ".gc:hover .ga-card { animation-play-state: paused; }",
     ".gc-play { transition: transform .25s cubic-bezier(.3, 1.6, .5, 1), background .15s; } .gc:hover .gc-play { transform: scale(1.08); }",
     ".hub :focus-visible { outline: 2px solid var(--hb-acc); outline-offset: 2px; }",
@@ -1944,17 +2079,8 @@
     ".gc:hover .gc-art svg { transform: scale(1.04); }",
     ".gc-art::after { content: ''; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 -26px 28px -26px rgb(0 0 0 / .45); }",
     ".ga-spin { animation: ga-wheel 9s linear infinite; }",
-    /* 5.10 home worlds: each option is a small place with its own scene on top */
-    ".hub-home { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }",
-    ".hub-home .opt { flex-direction: column; align-items: stretch; height: auto; padding: 0; gap: 0; overflow: hidden; border-radius: 16px; }",
-    ".opt-scene { position: relative; height: 112px; overflow: hidden; } .opt-scene svg { display: block; width: 100%; height: 100%; transition: transform .6s cubic-bezier(.2, .8, .2, 1); }",
-    ".opt-scene::after { content: ''; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 -30px 30px -30px rgb(0 0 0 / .35); }",
-    ".opt:hover .opt-scene svg { transform: scale(1.05); }",
-    ".opt-body { display: flex; align-items: center; gap: 12px; padding: 12px 14px 14px; min-width: 0; }",
-    ".hub-home .opt-no { position: absolute; top: 8px; left: 10px; z-index: 1; padding: 2px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 800;",
-    "  color: #fff; background: rgb(0 0 0 / .35); backdrop-filter: blur(4px); }",
     ".wa-float { animation: wa-float 4.5s ease-in-out infinite; } @keyframes wa-float { 50% { transform: translateY(-2.5px); } }",
-    "@media (prefers-reduced-motion: reduce) { .wa-float { animation: none; } .opt-scene svg { transition: none; } }",
+    "@media (prefers-reduced-motion: reduce) { .wa-float { animation: none; } .isl-float { animation: none; } }",
     ".gc-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .5s cubic-bezier(.3, 1.5, .5, 1); }",
     ".gc-art--img svg { visibility: hidden; } .gc:hover .gc-img { transform: scale(1.04); }",
   ].join("\n");

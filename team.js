@@ -925,7 +925,7 @@
   var leagueMsg = null; // { text, tone: "good" | "bad" | "info" } in the footer
   var managerTab = "team"; // "team" | "league"
   // The class league as last read: { members, matches } (null = not loaded).
-  var leagueView = { loading: false, error: "", members: null, matches: null, busy: false };
+  var leagueView = { loading: false, error: "", members: null, matches: null, penalties: {}, busy: false };
 
   var MANAGER_CSS = [
     "#ssc-team-overlay {",
@@ -2233,7 +2233,7 @@
   /* ---------- online league: joining (Phase 1) ---------- */
 
   /**
-   * The student's class, as Smartschool names it ("6A-TWE"): every grade
+   * The student's class, as Smartschool names it ("5D-TWE"): every grade
    * carries period.class.name (settings.js keeps it as `klas`). The most
    * frequent one wins, so a stray grade from another class cannot move you.
    */
@@ -2370,6 +2370,7 @@
       if (res && res.ok) {
         leagueView.members = res.members || {};
         leagueView.matches = res.matches || {};
+        leagueView.penalties = res.penalties || {};
         // A member entry in the database is the truth about having joined:
         // it also covers joining from another browser.
         if (squadUser && leagueView.members[squadUser] && !leagueInfo) {
@@ -2479,7 +2480,9 @@
       [r.played, r.won, r.drawn, r.lost, (diff > 0 ? "+" : "") + diff].forEach(function (v) {
         tr.appendChild(h("td", "ssc-lg-num", String(v)));
       });
-      tr.appendChild(h("td", "ssc-lg-pts", String(r.points)));
+      var pts = h("td", "ssc-lg-pts", String(r.points));
+      if (r.penalty) { pts.textContent = r.points + " (straf −" + r.penalty + ")"; pts.title = "Strafpunten van de beheerder"; }
+      tr.appendChild(pts);
       tbody.appendChild(tr);
     });
     table.appendChild(tbody);
@@ -2538,7 +2541,7 @@
     } else if (leagueView.error) {
       left.appendChild(h("div", "ssc-lg-banner", leagueView.error));
     } else if (leagueView.members) {
-      var rows = L.standings(leagueView.members, leagueView.matches);
+      var rows = L.standings(leagueView.members, leagueView.matches, leagueView.penalties);
       if (!rows.length) {
         left.appendChild(h("div", "ssc-tm-empty", "Nog niemand ingeschreven. Wees de eerste: Team → Inschrijven."));
       } else {

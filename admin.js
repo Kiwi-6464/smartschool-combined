@@ -4,6 +4,7 @@
  * Looks like the settings window: a sidebar with the pages and the content next to it.
  *   Leerlingen   coins of every student of the class, typed straight into a box
  *   Wedstrijden  league results, scores typed straight into boxes
+ *   Straffen     tampered balances: outsiders go to 0 coins, classmates get a visible league point penalty (you press the button)
  *   Meldingen    popup messages to everyone or to chosen students, plus the ones already sent
  *   Info         the Firebase uid to put under /admins and what the database rules decide
  *
@@ -71,6 +72,7 @@
   var PAGES = [
     { id: "students", label: "Leerlingen", icon: "coin" },
     { id: "matches", label: "Wedstrijden", icon: "calendar" },
+    { id: "penalties", label: "Straffen", icon: "trophy" },
     { id: "notify", label: "Meldingen", icon: "bell" },
     { id: "info", label: "Info", icon: "info" },
   ];
@@ -185,7 +187,7 @@
     });
 
     /* ---------- data ---------- */
-    var data = { members: {}, matches: {}, uid: "", loaded: false };
+    var data = { members: {}, matches: {}, penalties: {}, uid: "", loaded: false };
     var page = "students";
 
     function memberName(id) { return (data.members[id] && data.members[id].displayName) || id; }
@@ -197,7 +199,7 @@
       say("Laden...");
       return ask({ type: "ssc:leagueGet", className: classIn.value.trim() }).then(function (r) {
         if (!r || !r.ok) { say("Laden mislukt (" + ((r && r.error) || "geen verbinding") + ").", "err"); return; }
-        data.members = r.members || {}; data.matches = r.matches || {}; data.loaded = true;
+        data.members = r.members || {}; data.matches = r.matches || {}; data.penalties = r.penalties || {}; data.loaded = true;
         say(Object.keys(data.members).length + " leerlingen, " + Object.keys(data.matches).length + " weekends geladen.", "ok");
         render();
       });
@@ -211,7 +213,7 @@
       PAGES.forEach(function (p) { if (p.id === page) navBtns[p.id].setAttribute("aria-current", "page"); else navBtns[p.id].removeAttribute("aria-current"); });
       title.textContent = PAGES.filter(function (p) { return p.id === page; })[0].label;
       body.textContent = "";
-      ({ students: pageStudents, matches: pageMatches, notify: pageNotify, info: pageInfo })[page]();
+      ({ students: pageStudents, matches: pageMatches, penalties: pagePenalties, notify: pageNotify, info: pageInfo })[page]();
     }
 
     /** A big number as readable text (1,5 miljoen), or an infinity sign for an unlimited balance. */
@@ -304,6 +306,118 @@
           button.textContent = on ? "∞ uit" : "∞";
           say(memberName(id) + (on ? " heeft nu oneindig veel munten." : " heeft weer 1000 munten."), "ok");
         } else say(why(r), "err");
+      });
+    }
+
+    /* ---------- Straffen ---------- */
+    /* tamper:start */
+    /** Proof of a tampered client: the game itself always keeps the peak at or above the balance (every coin win raises it), so a balance above its own peak cannot come from play. A record without a peak (old versions) and an unlimited balance are never flagged. */
+    function tamper(rec) {
+      if (!rec || rec.unlimited) return "";
+      var c = Number(rec.coins) || 0, p = Number(rec.peak) || 0;
+      return p > 0 && c > p ? "saldo " + c + " is hoger dan de piek " + p + ", dat levert het spel zelf nooit op" : "";
+    }
+    /* tamper:end */
+
+    /* rate:start */
+    /** Earning pace in coins per second between two scans of the same player (best of balance growth and new-peak growth), 0 when the baseline is younger than 10 minutes. */
+    function pace(prev, cur, now) {
+      var secs = prev ? (now - prev.t) / 1000 : 0;
+      if (!(secs >= 600)) return 0;
+      return Math.max(0, ((Number(cur.coins) || 0) - (prev.coins || 0)) / secs, ((Number(cur.peak) || 0) - (prev.peak || 0)) / secs);
+    }
+    /* rate:end */
+
+    function pagePenalties() {
+      if (!data.loaded) { body.appendChild(el("p", "hint", "Druk op Laden om de klas op te halen.")); return; }
+      body.appendChild(el("p", "hint", "Een leerling is alleen gepakt als het saldo hoger is dan de eigen piek: dat kan het spel zelf niet opleveren, een grote echte winst valt hier dus nooit onder. Buiten je klas gaan de munten bij elke scan meteen naar 0. Voor klasgenoten kies je zelf een zichtbare strafpunten-aftrek in het klassement."));
+      var row = el("div", "row"), scan = el("button", "btn", "Scan nu"); scan.type = "button"; row.appendChild(scan); body.appendChild(row);
+      var out = el("div"); out.style.marginTop = "12px"; body.appendChild(out);
+
+      var pen = Object.keys(data.penalties || {});
+      if (pen.length) {
+        body.appendChild(el("h2", "", "Huidige strafpunten"));
+        var pp = el("div", "panel");
+        pen.forEach(function (id) {
+          var r = el("div", "row"), v = data.penalties[id] || {};
+          r.appendChild(el("span", "", memberName(id) + ": \u2212" + v.points + (v.reason ? " (" + v.reason + ")" : "")));
+          var b = el("button", "btn ghost sm", "Intrekken"); b.type = "button";
+          b.addEventListener("click", function () {
+            ask({ type: "ssc:adminPenalty", className: classIn.value.trim(), userId: id, points: 0 }).then(function (x) {
+              if (x && x.ok) { delete data.penalties[id]; say("Straf ingetrokken.", "ok"); render(); } else say(why(x), "err");
+            });
+          });
+          r.appendChild(b); pp.appendChild(r);
+        });
+        body.appendChild(pp);
+      }
+
+      /** Pace per player since the last scan (kept in this browser). Luck and a long session can look fast too, so this only lists: you decide. */
+      function showPace(items, ids) {
+        var KEY = "sscAdminSnap", now = Date.now(), PACE_LIMIT = 20;
+        try {
+          chrome.storage.local.get([KEY], function (res) {
+            var snap = (res && res[KEY]) || {}, next = {}, fast = [];
+            ids.forEach(function (id) {
+              var cur = items[id], prev = snap[id], v = pace(prev, cur, now);
+              if (v > PACE_LIMIT && !tamper(cur)) fast.push({ id: id, v: v, mins: Math.round((now - prev.t) / 60000) });
+              next[id] = !prev || now - prev.t >= 600000 ? { coins: Number(cur.coins) || 0, peak: Number(cur.peak) || 0, t: now } : prev;
+            });
+            var save = {}; save[KEY] = next; chrome.storage.local.set(save);
+            if (!fast.length) { out.appendChild(el("p", "hint", "Tempo: niemand wint structureel sneller dan " + PACE_LIMIT + " munten per seconde sinds de vorige scan (minstens 10 minuten geleden; de eerste scan legt alleen het beginpunt vast).")); return; }
+            out.appendChild(el("h2", "", "Hoog tempo (controleer zelf)"));
+            var fp = el("div", "panel");
+            fast.sort(function (a, b) { return b.v - a.v; }).forEach(function (f) {
+              var line = el("div", "row"), inClass = !!data.members[f.id];
+              line.appendChild(el("b", "", inClass ? memberName(f.id) : f.id));
+              line.appendChild(el("span", "hint", (inClass ? "klas" : "buiten de klas") + ": " + Math.round(f.v) + " munten per seconde, gemiddeld over " + f.mins + " minuten. Een grote echte winst kan dit ook geven; er gebeurt niets automatisch."));
+              fp.appendChild(line);
+            });
+            out.appendChild(fp);
+          });
+        } catch (e) { /* no storage: skip the pace list */ }
+      }
+
+      scan.addEventListener("click", function () {
+        if (scan.disabled) return;
+        scan.disabled = true; out.textContent = ""; say("Scannen...");
+        ask({ type: "ssc:economyList" }).then(function (r) {
+          scan.disabled = false;
+          if (!r || !r.ok) { say(why(r) + " (alleen de beheerder mag alle saldo's lezen)", "err"); return; }
+          var ids = Object.keys(r.items), caught = ids.filter(function (id) { return tamper(r.items[id]); });
+          say(ids.length + " saldo's bekeken, " + caught.length + " gepakt.", caught.length ? "err" : "ok");
+          showPace(r.items, ids);
+          if (!caught.length) { out.appendChild(el("p", "", "Niemand gepakt.")); return; }
+          var panel = el("div", "panel"); out.appendChild(panel);
+          caught.forEach(function (id) {
+            var rec = r.items[id], line = el("div", "row"), inClass = !!data.members[id];
+            line.appendChild(el("b", "", inClass ? memberName(id) : id));
+            line.appendChild(el("span", "hint", (inClass ? "klas" : "buiten de klas") + ": " + tamper(rec)));
+            var tail = el("span", "");
+            if (inClass) {
+              var pts = numberBox(3, 100), b = el("button", "btn warn sm", "Strafpunten geven"); b.type = "button";
+              b.addEventListener("click", function () {
+                var n = Math.floor(Number(pts.value));
+                if (!(n >= 1 && n <= 100)) { say("Strafpunten: 1 tot 100.", "err"); return; }
+                ask({ type: "ssc:adminPenalty", className: classIn.value.trim(), userId: id, points: n, reason: "ongeldig muntensaldo" }).then(function (x) {
+                  if (x && x.ok) { data.penalties[id] = { points: n, reason: "ongeldig muntensaldo" }; b.disabled = true; tail.textContent = " \u2212" + n + " in het klassement"; say("Strafpunten gegeven aan " + memberName(id) + ".", "ok"); } else say(why(x), "err");
+                });
+              });
+              line.appendChild(pts); line.appendChild(b);
+            } else {
+              tail.textContent = "munten worden op 0 gezet...";
+              ask({ type: "ssc:stateGet", kind: "economy", userId: id }).then(function (g) {
+                var cur = g && g.ok && g.state;
+                if (!cur || !tamper(cur)) { tail.textContent = " al in orde (niets gedaan)"; return; }
+                var now = Date.now();
+                return ask({ type: "ssc:stateSave", kind: "economy", userId: id, state: Object.assign({}, cur, { coins: 0, updatedAt: now, adminSetAt: now, unlimited: 0 }), keepOwner: true }).then(function (x) {
+                  tail.textContent = x && x.ok ? " munten op 0 gezet" : " mislukt: " + why(x);
+                });
+              });
+            }
+            line.appendChild(tail); panel.appendChild(line);
+          });
+        });
       });
     }
 

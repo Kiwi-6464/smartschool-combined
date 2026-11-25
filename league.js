@@ -24,14 +24,14 @@
   /* ---------- access ---------- */
 
   /**
-   * League only for TWE classes for now ("6A-TWE", "6a twe"): "TWE" as its
+   * League only for TWE classes for now ("5D-TWE", "5D twe"): "TWE" as its
    * own token, so "tweede" never matches.
    */
   function classAllowed(className) {
     return /(^|[^a-z])twe([^a-z]|$)/i.test(String(className || ""));
   }
 
-  var ACCESS_MESSAGE = "De league is momenteel alleen beschikbaar voor TWE-klassen.";
+  var ACCESS_MESSAGE = "De league is momenteel alleen beschikbaar voor klas 5D-TWE.";
 
   /* ---------- weekends ---------- */
 
@@ -342,15 +342,18 @@
   /**
    * Win 3, draw 1, loss 0. Order: points, duel difference, duels won, name.
    */
-  function standings(members, matchesTree) {
+  function standings(members, matchesTree, penalties) {
     var rows = {};
     Object.keys(members || {}).forEach(function (id) {
       var m = members[id] || {};
       rows[id] = {
         userId: id,
         name: typeof m.displayName === "string" && m.displayName ? m.displayName : "Speler",
-        played: 0, won: 0, drawn: 0, lost: 0, points: 0, duelsFor: 0, duelsAgainst: 0,
+        played: 0, won: 0, drawn: 0, lost: 0, points: 0, duelsFor: 0, duelsAgainst: 0, penalty: 0,
       };
+      // A point penalty set by the owner (admin board); it shows in the table and is subtracted at the end.
+      var pen = penalties && penalties[id] ? Math.floor(Number(penalties[id].points)) : 0;
+      if (pen > 0 && pen <= 100) rows[id].penalty = pen;
     });
     Object.keys(matchesTree || {}).forEach(function (wk) {
       var list = (matchesTree[wk] && matchesTree[wk].matches) || {};
@@ -378,6 +381,7 @@
       });
     });
     return Object.keys(rows).map(function (id) {
+      rows[id].points -= rows[id].penalty;
       return rows[id];
     }).sort(function (a, b) {
       return b.points - a.points ||

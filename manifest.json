@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Smartschool Combined",
-  "version": "5.10.2",
+  "version": "6.0.1",
   "description": "Cijfers, thema's, widgets en reveal in een paneel op de Smartschool-pagina.",
   "icons": {
     "16": "assets/icons/icon-16.png",
@@ -81,6 +81,7 @@
         "assets/audio/*.mp3",
         "assets/themes/*.jpg",
         "assets/games/*",
+        "assets/islands/*.webp",
         "assets/icons/logo.svg",
         "farm/assets/*.png",
         "farm/assets/*.svg"

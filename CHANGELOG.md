@@ -1,5 +1,27 @@
 # Changelog
 
+## 6.0.1
+- Hub-startpagina: de vier 3D-eilanden (arcade, school, boerderij, schaken) laadden op Smartschool niet, omdat assets/islands/*.webp niet in web_accessible_resources van de manifest stond. Toegevoegd.
+
+## 6.0.0
+- Versie 6.0.0: de Hub-startpagina is terug bij het eiland-ontwerp van 4.11 (bento-raster met zwevende eilanden, kantelende glazen kaarten, chips en de brede rekentoestel-balk). Alle 5.x-verbeteringen blijven: spaarbak-regels voor munten, straffen, tijdsmeting, beveiliging van de database.
+- De vier 3D-eilanden (assets/islands) zitten nu weer in de upload- en store-zip; CREDITS.md met de CC-BY-bronnen reist mee.
+
+## 5.11.3
+- Hub-startpagina: de wereldkaarten tonen elke afbeelding nu volledig en zonder bijsnijden. Elke kaart krijgt de verhouding van zijn eigen afbeelding, dus de kaarten zijn niet meer even hoog of breed: twee rijen waarin de breedte volgt uit de afbeelding (speelhal, diploma-hoed en stadion boven; boerderij, schaken en rekentoestel eronder).
+- Hub-startpagina: ook het rekentoestel heeft nu een eigen afbeelding (met een zachte roze achtergrond). De afbeeldingen staan in assets/games/; ontbreken ze (zoals in deze repo en de store-build), dan blijft de getekende scène staan.
+
+## 5.11.2
+- Hub-startpagina: elke wereldkaart toont nu een echte afbeelding (speelhal, diploma-hoed, stadion, boerderij, schaken) en de kaarten zijn groter (bredere kaarten, hogere afbeelding). Het rekentoestel houdt zijn getekende scène. De afbeeldingen staan in assets/games/; ontbreken ze (zoals in deze repo en de store-build), dan blijft de getekende scène staan.
+
+## 5.11.1
+- Adminbord, Straffen: de scan meet nu ook het tempo (munten per seconde sinds de vorige scan, minstens 10 minuten eerder; de eerste scan legt alleen het beginpunt vast) en toont wie structureel sneller dan 20 munten per seconde wint. Dit is alleen een lijst om zelf te beoordelen, want een grote echte winst kan het ook geven; er gebeurt niets automatisch. Test: tests/penalty.js.
+
+## 5.11.0
+- Adminbord: nieuwe pagina Straffen. Een scan zoekt saldo's die hoger zijn dan hun eigen piek (dat kan het spel zelf nooit opleveren; een grote echte winst valt er niet onder, oude records zonder piek en oneindige saldo's ook niet).
+- Buiten de klas gaan de munten van een gepakte speler bij elke scan op 0. Voor klasgenoten kies je zelf zichtbare strafpunten, die in het klassement staan als "straf −N"; je kunt ze intrekken.
+- Database: alleen de beheerder kan alle munt-records lezen en strafpunten schrijven (leagues/{klas}/penalties). Test: tests/penalty.js. Privacyverklaring bijgewerkt.
+
 ## 5.10.2
 - Fix: munten kunnen nooit meer teruggezet of afgenomen worden door de beveiliging. Een grote winst (bijvoorbeeld alles op zwart) wordt niet meer teruggeknipt: de database geeft elk saldo een tegoed (maximaal 5 miljoen, 1 munt per 10 ms erbij), een winst tot dat tegoed wordt meteen opgeslagen en de rest volgt stapsgewijs, terwijl je lokaal alles houdt en kunt blijven spelen. Dezelfde winst herhalen om te valsspelen leegt het tegoed.
 - Oudere versies zonder tegoedveld blijven werken, alleen met de basissnelheid van de database; een leeggemaakt tegoed kan niet worden verversd door het veld weg te laten.
