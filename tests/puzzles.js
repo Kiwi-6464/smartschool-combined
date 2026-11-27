@@ -3,7 +3,7 @@
 const fs = require("fs"), path = require("path"), assert = require("assert");
 const dir = path.join(__dirname, "..", "puzzles");
 // a tiny Path2D stand-in: the map code builds paths, the tests only need the numbers
-class Path2D { moveTo() {} lineTo() {} closePath() {} rect() {} }
+class Path2D { moveTo() {} lineTo() {} closePath() {} rect() {} addPath() {} }
 const win = { sscHubGames: {} };
 for (const f of ["kit", "words", "wordle", "krillion-data", "krillion", "world", "farflung-data", "farflung", "perceptle", "fermi-data", "fermi"]) {
   new Function("window", "document", "Path2D", fs.readFileSync(path.join(dir, f + ".js"), "utf8"))(win, {}, Path2D);

@@ -152,7 +152,7 @@
     ".kr-tanks { display: flex; gap: 6px; justify-content: center; font-size: 18px; } .kr-tanks i { font-style: normal; } .kr-tanks i[data-off] { opacity: .2; filter: grayscale(1); }",
     /* panels */
     ".kr-center { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; padding: 84px 14px 96px; pointer-events: none; }",
-    ".kr-center > * { pointer-events: auto; } .kr-card--q { align-self: start; }",
+    ".kr-center > * { pointer-events: auto; } .kr-card--q { align-self: start; } .kr-card--land { align-self: end; }",
     ".kr-card { width: min(560px, 100%); padding: 18px 20px 20px; background: linear-gradient(rgb(22 38 84 / .96), rgb(11 20 48 / .96)); box-shadow: inset 0 3px 0 rgb(255 255 255 / .1), inset 0 -3px 0 rgb(0 0 0 / .25), 0 0 0 3px #22366b, 0 0 0 6px #0a1230, 8px 8px 0 4px rgb(0 0 0 / .35); text-align: center; animation: kr-in .25s steps(5) both; }",
     "@keyframes kr-in { from { transform: translateY(14px); opacity: 0; } }",
     ".kr-kick { font-size: 12px; letter-spacing: .16em; color: var(--pink); } .kr-q { margin: 10px 0 12px; font-size: clamp(20px, 3.4vw, 30px); line-height: 1.15; text-wrap: balance; text-shadow: 3px 3px 0 rgb(0 0 0 / .45); }",
@@ -189,7 +189,7 @@
     ".kr-ic[data-sky] { background: rgb(255 255 255 / .6); color: #1c3d73; box-shadow: 0 0 0 2px #1c3d73; }",
     ".kr-up { position: absolute; left: 12px; bottom: 96px; z-index: 6; }",
     /* results */
-    ".kr-res { width: min(640px, 100%); max-height: 100%; overflow: auto; text-align: left; }",
+    ".kr-res { width: min(640px, 100%); max-height: 100%; overflow: auto; text-align: left; scrollbar-width: thin; scrollbar-color: #2a3d70 transparent; }",
     ".kr-res .kr-title { font-size: clamp(28px, 5vw, 44px); text-align: center; }",
     ".kr-big { display: flex; justify-content: center; gap: 22px; margin: 10px 0 4px; text-align: center; } .kr-big b { display: block; font-size: 40px; line-height: 1; } .kr-big small { font-size: 10px; letter-spacing: .14em; color: rgb(234 244 255 / .6); }",
     ".kr-rate { text-align: center; color: var(--c); letter-spacing: .1em; text-transform: uppercase; margin-bottom: 12px; }",
@@ -560,7 +560,7 @@
       }
     }
     function showCard(s) {
-      var tier = TIERS[s.t], card = h("div", "kr-card"), next = btn("kr-b", "Afdalen ▾");
+      var tier = TIERS[s.t], card = h("div", "kr-card kr-card--land"), next = btn("kr-b", "Afdalen ▾");
       card.style.setProperty("--c", tier.c);
       card.append(h("div", "kr-tier", tier.n));
       if (s.t !== "m") card.appendChild(h("div", "kr-ans", s.name));
@@ -600,7 +600,7 @@
     }
     function results(finalDepth, prevBest, coins) {
       state = "results";
-      hud.hidden = true; you.hidden = true;
+      hud.hidden = true; you.hidden = true; world.hidden = true;
       var t = rating(score), card = h("div", "kr-card kr-res");
       card.style.setProperty("--c", TIERS[t].c);
       var big = h("div", "kr-big"), b1 = h("div"), b2 = h("div");

@@ -1,5 +1,13 @@
 # Changelog
 
+## 6.3.3
+- Farflung: kaart opnieuw getekend zonder lag (één pad voor alle land, een gecachte laag die bij slepen en zoomen alleen verschuift; 40 zooms van ~20 s naar ~1 s)
+- Farflung: niet meer uitgerekt (geen 1 px-canvas als de kaart nog niet zichtbaar is) en geen strepen meer door Rusland en Fiji over de datumgrens
+- Farflung: de look van het echte spel: houten bord, lichtblauwe zee met golfjes, dikke kustlijn zonder binnengrenzen op wereldniveau, graadnet per 10° met liniaal links en onder, kaart van 60° Z tot 80° N
+- Farflung: kaartspeld met kruisdraad en breedte/lengte in de liniaal, PIN-regel in het paneel, knop Pin zetten wordt pas rood als je pin op land staat, perkamenten routekaart met bomen, bergen en ijs
+- Krillion: het resultaatkaartje staat onder de krill, zodat je hem ziet landen; nette scrollbalk en geen dieptelabels achter de uitslag
+- Arcade: Farflung-cover in de nieuwe stijl
+
 ## 6.3.2
 - Menu-, Hub- en Beheerknop knipperden en reageerden niet: de bovenbalk zette ze elke 250 ms opnieuw neer (Beheer telde niet mee als eigen knop, en zonder zoekknop schoof het ankerpunt mee); nu blijft een correcte balk ongemoeid
 - Daardoor werken het menu en de thema's weer gewoon

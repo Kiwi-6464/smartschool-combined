@@ -1477,13 +1477,13 @@
         '<g opacity=".35" fill="#cfefff"><path d="M30 42 L40 42 L70 112 L56 112 Z"/><path d="M120 42 L128 42 L150 112 L138 112 Z"/></g>');
     }
     if (id === "farflung") {
-      return svg("", R(0, 0, 200, 112, "#efe3c6") + R(8, 8, 184, 96, "#aebfbb", ' stroke="#6b5236" stroke-width="1.5"') +
+      return svg("", R(0, 0, 200, 112, "#5c3a1e") + R(6, 6, 188, 100, "#a3bfcb", ' stroke="#2e1a0c" stroke-width="2"') + R(6, 6, 10, 100, "#eadbb6") + R(6, 96, 188, 10, "#eadbb6") +
         '<g stroke="rgba(232,236,226,.8)" stroke-width="1" fill="none"><path d="M20 30 C40 18, 70 22, 78 40 S 60 80, 36 84 S 10 50, 20 30Z" transform="scale(1.06) translate(-3 -3)"/><path d="M104 20 C140 12, 180 26, 176 50 S 150 92, 118 88 S 96 40, 104 20Z" transform="scale(1.04) translate(-4 -2)"/></g>' +
-        '<g fill="#e9dcbc" stroke="#8a6f4e" stroke-width=".8"><path d="M20 30 C40 18, 70 22, 78 40 S 60 80, 36 84 S 10 50, 20 30Z"/><path d="M104 20 C140 12, 180 26, 176 50 S 150 92, 118 88 S 96 40, 104 20Z"/><path d="M120 40 L140 36 L150 52 L132 62 Z" fill="#cfe0b4" stroke="#2f7a3a" stroke-width="1.6"/><circle cx="90" cy="70" r="2.5"/></g>' +
+        '<g fill="#efe0b9" stroke="#4a3420" stroke-width="1.6"><path d="M20 30 C40 18, 70 22, 78 40 S 60 80, 36 84 S 10 50, 20 30Z"/><path d="M104 20 C140 12, 180 26, 176 50 S 150 92, 118 88 S 96 40, 104 20Z"/><path d="M120 40 L140 36 L150 52 L132 62 Z" fill="#cfe0a8" stroke="#2f6a2a" stroke-width="1.6"/><circle cx="90" cy="70" r="2.5"/></g>' +
         '<path d="M30 76 C 50 70, 70 90, 96 70 S 120 50, 136 48" fill="none" stroke="#b5412c" stroke-width="1.4" stroke-dasharray="1 3" stroke-linecap="round"/>' +
-        '<line x1="136" y1="48" x2="136" y2="34" stroke="#3b2a1a" stroke-width="1.4"/><circle cx="136" cy="31" r="4" fill="#b5412c" stroke="#3b2a1a"/>' +
+        '<path d="M136 48 C135 45 131 43 131 38 A5 5 0 0 1 141 38 C141 43 137 45 136 48Z" fill="#c8321e" stroke="#3b2414"/><circle cx="136" cy="38" r="1.8" fill="#fff7e8"/><path d="M16 48H136V96" fill="none" stroke="#c8321e" stroke-width=".8" stroke-dasharray="2 2"/>' +
         '<g transform="translate(176 88)"><circle r="9" fill="#efe3c6" stroke="#6b5236"/><path d="M0 -8 L2.5 0 L0 8 L-2.5 0Z" fill="#3b2a1a"/><path d="M0 -8 L2.5 0 L-2.5 0Z" fill="#b5412c"/></g>' +
-        '<text x="16" y="24" font-family="Georgia, serif" font-weight="700" font-size="15" fill="#3b2a1a" font-variant="small-caps" letter-spacing=".5">Farflung</text>');
+        '<text x="20" y="24" font-family="Consolas, ui-monospace, monospace" font-weight="800" font-size="13" fill="#3b2414" letter-spacing="2.5">FARFLUNG</text>');
     }
     if (id === "perceptle") {
       // the result screen in miniature: title, a grade, the five tests as icons and the radar chart
