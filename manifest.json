@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Smartschool Combined",
-  "version": "6.0.1",
+  "version": "6.3.2",
   "description": "Cijfers, thema's, widgets en reveal in een paneel op de Smartschool-pagina.",
   "icons": {
     "16": "assets/icons/icon-16.png",
@@ -61,11 +61,6 @@
         "themes.js",
         "layout.js",
         "lazy.js",
-        "fifa-card.js",
-        "backdrop.js",
-        "cutscene.js",
-        "tunnel.js",
-        "cutscene-styles.js",
         "grid-percentages.js",
         "walkout.js",
         "team-nav.js",

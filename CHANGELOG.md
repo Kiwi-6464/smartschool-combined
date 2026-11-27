@@ -1,5 +1,46 @@
 # Changelog
 
+## 6.3.2
+- Menu-, Hub- en Beheerknop knipperden en reageerden niet: de bovenbalk zette ze elke 250 ms opnieuw neer (Beheer telde niet mee als eigen knop, en zonder zoekknop schoof het ankerpunt mee); nu blijft een correcte balk ongemoeid
+- Daardoor werken het menu en de thema's weer gewoon
+
+## 6.3.1
+- Hub-, eiland- en Beheerknop openen weer betrouwbaar: een module die niet laadt geeft na hoogstens 10 s een melding in plaats van stil niets te doen; na een update van de extensie vraagt een melding om de pagina te herladen
+- Stadion opende soms niet: de cutscene-module meldde nooit dat ze klaar was (vergelijking met een vlag die geen functie is)
+- Lichter per pagina: de cutscenes (~230 KB) laden pas als een cutscene speelt, niet meer op elke Smartschool-pagina
+- Knoppen tonen een bezig-status als het openen langer dan 120 ms duurt; Hub en Beheer laden al voor bij hover
+- Arcade: wachten op de achtergrond stopt na 6 s, een mislukte lading kan opnieuw
+- Fermi: het juiste antwoord staat groot naast je gok, met punten per vraag; na vraag 3 verschijnt de uitslag meteen eronder
+- Krillion: steviger lettertype, zon met gloed, eilandjes en meeuwen aan de horizon, schuimkoppen, vignet en een krill die gloeit in de diepte
+- Perceptle: nieuwe cover in de Arcade (titel, cijfer, de vijf tests en het radardiagram)
+
+## 6.3.0
+- Arcade: de puzzelspellen zijn helemaal opnieuw gebouwd, zo dicht mogelijk bij de echte spellen, en Farflung is nieuw.
+- Wordle: alleen echte woorden tellen (Nederlands van OpenTaal, Engels van ENABLE); een te kort of onbekend woord schudt de rij en kost geen poging. Flip-animatie, toetsenbord met kleuren, moeilijke modus, donker thema, hoog contrast, statistieken met reeksen en verdeling, delen en Nieuw woord.
+- Krillion: een pixel-oceaan waarin je krill zinkt. 7 vragen van 25 seconden; een antwoord dat niet op de lijst staat of niet bij de vraag past, wordt geweigerd ("geen echo") en je typt verder. Tikfouten worden verbeterd en moet je bevestigen; tijd op = Niets geland. Rangen van Plankton tot Eén op een Krillion, diepte in meter, duiklog, grafiek van je duiken, eindeloze duik met 3 luchttanks en instellingen (klok, geluid, minder beweging).
+- Farflung (nieuw): prik landen op een oude papieren kaart zonder namen (slepen, zoomen, knijpen). Hoe zeldzamer je juiste land, hoe verder je expeditie: van Het Woud tot De Rand. Overzeese gebieden tellen voor hun land. Kamp met alle juiste antwoorden, paspoort, logboek en drie moeilijkere instellingen met sterren.
+- Perceptle: vijf echte tests met de echte scores: stippen tellen (2 seconden), een bal die vanaf de grond in een boog vertrekt en op dezelfde grond landt, een hoek slepen, tikken op de maat (daarna in stilte verder) en een breuk op een lijn. Lettercijfer S tot F en een radargrafiek.
+- Fermi: oranje kaarten, 3 vragen met napkin math, invoer zoals 2,5 mln, 3 miljard of 4e9, een liniaal van 0,1x tot 10x, score als factor (x1 is perfect) en een kladblok met rekenmachine.
+- Nieuwe lobbykaarten in de stijl van elk spel. Elk spel laadt nu apart (map puzzles/), dus de wereldkaart laadt alleen bij Farflung. hub-puzzles.js wordt niet meer gebruikt.
+- Bronnen en licenties van de woordenlijsten en de kaart: puzzles/CREDITS.txt en NOTICE.md.
+- Privacy: de lokale sleutel sscPuzzles bewaart nu ook instellingen, Krillion-duiken, het Farflung-paspoort en -logboek, Perceptle- en Fermi-resultaten en het Fermi-kladblok; alles blijft in je browser.
+
+## 6.2.0
+- Arcade: vier nieuwe puzzelspellen. Wordle (Nederlands of Engels, met statistieken, reeksen en een resultaat om te kopiëren), Krillion (zeven vragen, hoe zeldzamer je antwoord hoe meer punten, met een grafiek van de populairste antwoorden), Perceptle (vijf tests: stippen tellen, een bal volgen, een hoek schatten, een tempo houden, een lijn delen) en Fermi (schatvragen, gescoord op een logaritmische schaal).
+- Elk puzzelspel heeft een eindscherm met beoordeling, record en munten (maximaal 40 per spel), net als de andere Arcade-spellen.
+- De spellen worden pas geladen als je er een opent (nieuwe module hub-puzzles.js). Alle woorden, vragen en schattingen zijn zelf geschreven; de Krillion-percentages zijn schattingen.
+- Privacy: nieuwe lokale sleutel sscPuzzles (Wordle-statistieken, taalkeuze en records), alleen in je browser.
+
+## 6.1.1
+- Boerderij: bij een account met oneindig veel munten toont de teller nu ∞ in plaats van een getal van 1 biljard. Uitgeven houdt het saldo oneindig (getest in de Arcade en de boerderij).
+
+## 6.1.0
+- Thema-kiezer: een thema kiezen laat de andere thema's niet meer grijs flitsen. Alleen de selectie wordt aangepast in plaats van de hele lijst opnieuw op te bouwen (daardoor laadden alle afbeeldingen opnieuw).
+- Thema-kiezer: veertien groepen in plaats van acht: Auto's, Japan, Ruimte, Games, Dieren & fantasie, Bergen, Zee & meer, Woestijn & lucht, Seizoenen & planten, Nacht & tech, Systemen, Donker (effen) en Licht (effen). Elk van de 83 thema's staat in precies één groep.
+- Thema-kiezer: bijna alle themanamen zijn vernieuwd en in het Nederlands (bijvoorbeeld Kersenbloesem, Noorderlicht, Sterrennacht, Zwart gat); dubbele namen (Gargantua) en fouten (Starful Night, Dyno) zijn weg.
+- Thema-kiezer: zoekbalk bovenaan zoekt in alle thema's op naam.
+- Mapnaam van de bronmap volgt nu de versie.
+
 ## 6.0.1
 - Hub-startpagina: de vier 3D-eilanden (arcade, school, boerderij, schaken) laadden op Smartschool niet, omdat assets/islands/*.webp niet in web_accessible_resources van de manifest stond. Toegevoegd.
 

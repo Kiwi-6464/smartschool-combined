@@ -20,7 +20,14 @@
   if (window.sscLoadModule) return;
 
   var MODULES = {
+    // The grade reveals (~230 KB): only loaded when a cutscene is about to play (walkout.js, the team manager).
+    cutscene: {
+      files: ["fifa-card.js", "backdrop.js", "cutscene.js", "tunnel.js", "cutscene-styles.js"],
+      // cutscene-styles.js is the last file and sets this flag (true, not a function) once it wrapped sscPlayCutscene.
+      ready: function () { return window.sscPlayCutsceneStyled === true; },
+    },
     team: {
+      needs: ["cutscene"],
       files: ["league.js", "team.js"],
       ready: function () { return typeof window.sscTeamRender === "function"; },
     },
@@ -54,6 +61,12 @@
       files: ["hub-geometry.js", "hub-poker.js"],
       ready: function () { return !!(window.sscHubGames && window.sscHubGames.geometry && window.sscHubGames.poker); },
     },
+    // The puzzle games of the Arcade, one module each (the map and word lists only load for the game that needs them).
+    "pz-wordle": { files: ["puzzles/kit.js", "puzzles/words.js", "puzzles/wordle.js"], ready: function () { return !!(window.sscHubGames && window.sscHubGames.wordle); } },
+    "pz-krillion": { files: ["puzzles/kit.js", "puzzles/krillion-data.js", "puzzles/krillion.js"], ready: function () { return !!(window.sscHubGames && window.sscHubGames.krillion); } },
+    "pz-farflung": { files: ["puzzles/kit.js", "puzzles/world.js", "puzzles/farflung-data.js", "puzzles/farflung.js"], ready: function () { return !!(window.sscHubGames && window.sscHubGames.farflung); } },
+    "pz-perceptle": { files: ["puzzles/kit.js", "puzzles/perceptle.js"], ready: function () { return !!(window.sscHubGames && window.sscHubGames.perceptle); } },
+    "pz-fermi": { files: ["puzzles/kit.js", "puzzles/fermi-data.js", "puzzles/fermi.js"], ready: function () { return !!(window.sscHubGames && window.sscHubGames.fermi); } },
     // Dino and Blokken, opened from the Arcade.
     arcade3: {
       files: ["hub-arcade3.js"],
@@ -77,30 +90,88 @@
 
   var pending = {};
 
+  /**
+   * False once the extension was reloaded or updated after this page loaded: the page keeps running the old scripts,
+   * which can no longer reach the extension, so every button that needs a module silently did nothing.
+   */
+  function alive() {
+    try { return !!(chrome.runtime && chrome.runtime.id); } catch (e) { return false; }
+  }
+  var staleShown = false;
+  function staleNotice() {
+    if (staleShown) return;
+    staleShown = true;
+    notice("Smartschool Combined is bijgewerkt. Herlaad de pagina om verder te gaan.", true);
+  }
+  /** A small message at the bottom of the page (6 s, or until reloaded when `reload`). */
+  function notice(text, reload) {
+    if (!document.documentElement) return;
+    var old = document.getElementById("ssc-lazy-notice");
+    if (old) old.remove();
+    var box = document.createElement("div"), b = document.createElement("button");
+    box.id = "ssc-lazy-notice";
+    box.setAttribute("role", "alert");
+    box.style.cssText = "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483646;display:flex;gap:12px;align-items:center;" +
+      "padding:12px 14px 12px 18px;border-radius:14px;background:#1b2430;color:#fff;font:600 14px/1.3 system-ui,sans-serif;box-shadow:0 12px 30px rgba(0,0,0,.35)";
+    box.textContent = text;
+    b.type = "button";
+    b.textContent = reload ? "Herladen" : "OK";
+    b.style.cssText = "border:0;border-radius:9px;padding:8px 14px;background:#fff;color:#1b2430;font:700 13px system-ui,sans-serif;cursor:pointer";
+    b.addEventListener("click", function () { if (reload) location.reload(); else box.remove(); });
+    box.appendChild(b);
+    document.documentElement.appendChild(box);
+    if (!reload) setTimeout(function () { box.remove(); }, 6000);
+  }
+  /** One injection; gives up after 10 s, so a lost reply can never block the module (and its button) for the rest of the visit. */
+  function injectOnce(files) {
+    return new Promise(function (resolve, reject) {
+      var done = false;
+      var timer = setTimeout(function () { if (!done) { done = true; reject(new Error("inject timeout")); } }, 10000);
+      try {
+        chrome.runtime.sendMessage({ type: "ssc:inject", files: files }, function (res) {
+          var err = chrome.runtime.lastError;
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          if (err || !res || !res.ok) reject(new Error((err && err.message) || (res && res.error) || "inject failed"));
+          else resolve();
+        });
+      } catch (e) {
+        done = true;
+        clearTimeout(timer);
+        reject(e);
+      }
+    });
+  }
+
   function sscLoadModule(name) {
     var mod = MODULES[name];
     if (!mod) return Promise.reject(new Error("unknown module " + name));
     if (mod.ready()) return Promise.resolve(true);
     if (pending[name]) return pending[name];
+    if (!alive()) { staleNotice(); return Promise.reject(new Error("extension was reloaded")); }
 
-    pending[name] = new Promise(function (resolve, reject) {
-      try {
-        chrome.runtime.sendMessage({ type: "ssc:inject", files: mod.files }, function (res) {
-          var err = chrome.runtime.lastError;
-          if (err || !res || !res.ok || !mod.ready()) {
-            delete pending[name];
-            reject(new Error((err && err.message) || (res && res.error) || "inject failed"));
-            return;
-          }
-          resolve(true);
+    pending[name] = Promise.all((mod.needs || []).map(sscLoadModule))
+      .then(function () {
+        // one retry: the service worker may have been asleep or restarting (the files guard against a second run)
+        return injectOnce(mod.files).catch(function (e) {
+          if (!alive()) throw e;
+          return injectOnce(mod.files);
         });
-      } catch (e) {
+      })
+      .then(function () {
         delete pending[name];
-        reject(e);
-      }
-    });
+        if (!mod.ready()) throw new Error("inject failed");
+        return true;
+      }, function (e) {
+        delete pending[name];
+        if (!alive()) staleNotice();
+        throw e;
+      });
     return pending[name];
   }
 
   window.sscLoadModule = sscLoadModule;
+  window.sscExtAlive = alive;
+  window.sscNotice = notice;
 })();

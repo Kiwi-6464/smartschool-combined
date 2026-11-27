@@ -398,8 +398,11 @@
 
       function finish(withSound) {
         if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
-        if (withSound && typeof window.sscUnlockAudio === "function") {
-          window.sscUnlockAudio();
+        if (withSound) {
+          if (typeof window.sscUnlockAudio === "function") window.sscUnlockAudio();
+          else if (typeof window.sscLoadModule === "function") {
+            window.sscLoadModule("cutscene").then(function () { if (typeof window.sscUnlockAudio === "function") window.sscUnlockAudio(); }, function () {});
+          }
         }
         audioGated = true;
         resolve(withSound);
@@ -476,6 +479,12 @@
     }
 
     if (typeof window.sscPlayCutscene !== "function") {
+      // the cutscene code loads on demand (lazy.js "cutscene"); try once, else skip this grade like before
+      if (!context.loaded && typeof window.sscLoadModule === "function") {
+        context.loaded = true;
+        window.sscLoadModule("cutscene").then(function () { play(grade, context); }, function () { if (context.onDone) context.onDone(); });
+        return;
+      }
       if (context.onDone) context.onDone();
       return;
     }
@@ -1199,13 +1208,11 @@
   function preloadRevealAssets() {
     var jobs = [];
 
-    if (typeof window.sscPreloadAudio === "function") {
-      try {
-        jobs.push(Promise.resolve(window.sscPreloadAudio()));
-      } catch (e) {
-        /* Silent cutscene. */
-      }
-    }
+    // There are grades to reveal: fetch the cutscene code now (lazy.js), then its audio.
+    var code = typeof window.sscLoadModule === "function" ? window.sscLoadModule("cutscene") : Promise.resolve();
+    jobs.push(code.then(function () {
+      if (typeof window.sscPreloadAudio === "function") return window.sscPreloadAudio();
+    }).catch(function () { /* Silent cutscene. */ }));
 
     var theme = window.sscThemeState;
     if (theme && theme.background) {

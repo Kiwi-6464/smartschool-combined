@@ -585,10 +585,15 @@
    * team module stays unaware of the panel's internals.
    */
   window.sscTeamOpenSurfaces = function () {
-    closePanel();
-    if (typeof window.sscHubClose === "function") window.sscHubClose();
+    // load first, then swap surfaces: the Hub stays visible while the (large) team module arrives, instead of a blank page
     loadModule("team").then(function (ok) {
-      if (ok && typeof window.sscTeamOpen === "function") window.sscTeamOpen();
+      if (!ok) {
+        if (typeof window.sscNotice === "function" && (!window.sscExtAlive || window.sscExtAlive())) window.sscNotice("Het stadion kon even niet openen. Probeer het nog eens.");
+        return;
+      }
+      closePanel();
+      if (typeof window.sscHubClose === "function") window.sscHubClose();
+      if (typeof window.sscTeamOpen === "function") window.sscTeamOpen();
     });
   };
 
@@ -826,12 +831,12 @@
      * mouseup straddled one of those moves landed on the nav instead of the
      * gear, and nothing ran: the "opens 1 in 2" bug.
      */
-    var hubNode = document.querySelector("[" + HUB_ATTR + "]");
+    var hubNode = document.querySelector("[" + HUB_ATTR + "]"), adminNode = document.querySelector("[" + ADMIN_ATTR + "]");
 
-    // The hub follows the gear; skipping them is what
-    // keeps a correct bar from being rewritten on every observer tick.
+    // Hub and Beheer follow the gear; skipping them is what keeps a correct bar from being rewritten every 250 ms
+    // (Beheer was not skipped: gear, Hub and Beheer were moved again and again, so hover flickered and clicks got lost).
     function afterOurs(node) {
-      while (node && node === hubNode) node = node.nextSibling;
+      while (node && (node === hubNode || node === adminNode)) node = node.nextSibling;
       return node;
     }
 
@@ -864,7 +869,9 @@
     var searchWrap = searchButton && searchButton.parentElement;
 
     function placeBefore(anchor) {
-      if (!anchor || anchor === button || anchor === hubNode || anchor.parentNode !== nav) return false;
+      // never one of our own buttons as anchor: they move themselves, and the bar would be rebuilt on every tick
+      if (!anchor || anchor === button || anchor.parentNode !== nav) return false;
+      if (anchor.nodeType === 1 && /data-ssc-/.test(Array.prototype.map.call(anchor.attributes, function (a) { return a.name; }).join(" "))) return false;
       // Already in place: writing again would be a mutation for nothing, and
       // re-trigger our own observer.
       if (inPlaceBefore(anchor)) return true;
@@ -872,7 +879,9 @@
       return true;
     }
 
-    if (!placeBefore(searchWrap) && !placeBefore(nav.childNodes[2])) {
+    // the third node of the bar as Smartschool built it, our own buttons not counted (else the anchor moves with us)
+    var theirs = Array.prototype.filter.call(nav.childNodes, function (n) { return !(n.nodeType === 1 && /data-ssc-/.test(Array.prototype.map.call(n.attributes, function (x) { return x.name; }).join(" "))); });
+    if (!placeBefore(searchWrap) && !placeBefore(theirs[2])) {
       if (!inPlaceAtEnd()) nav.appendChild(button);
     }
 
@@ -954,10 +963,32 @@
     // The id is checked again here (the button may have been shown by the name check); the database rules decide what may be written.
     Promise.resolve(window.sscGetUserId && window.sscGetUserId()).then(function (uid) {
       if (!window.sscIsAdminUi || !window.sscIsAdminUi(uid)) return;
-      loadModule("admin").then(function (ok) {
-        if (ok && typeof window.sscAdminOpen === "function") window.sscAdminOpen();
+      openWith(ADMIN_ATTR, "admin", function () {
+        if (typeof window.sscAdminOpen === "function") window.sscAdminOpen();
       });
     });
+  }
+
+  /**
+   * Loads a module for a topbar button and then opens it. The button shows it is busy meanwhile, so a first (slower)
+   * click no longer looks like nothing happened, and a failure says so instead of staying silent.
+   */
+  function openWith(attr, module, open) {
+    var b = document.querySelector("[" + attr + "]");
+    var slow = setTimeout(function () { if (b) { b.setAttribute("aria-busy", "true"); b.style.opacity = ".55"; b.style.cursor = "progress"; } }, 120);
+    loadModule(module).then(function (ok) {
+      clearTimeout(slow);
+      if (b) { b.removeAttribute("aria-busy"); b.style.opacity = ""; b.style.cursor = ""; }
+      if (ok) { open(); return; }
+      var alive = typeof window.sscExtAlive !== "function" || window.sscExtAlive();
+      if (alive && typeof window.sscNotice === "function") window.sscNotice("Dit kon even niet openen. Probeer het nog eens.");
+    });
+  }
+  /** Start loading the Hub (or the admin board) as soon as the pointer is on its button: by the click it is ready. */
+  function onTopbarHover(e) {
+    if (!e || !e.target || typeof window.sscLoadModule !== "function") return;
+    if (closestWithAttr(e.target, HUB_ATTR)) window.sscLoadModule("hub").catch(function () {});
+    else if (closestWithAttr(e.target, ADMIN_ATTR)) window.sscLoadModule("admin").catch(function () {});
   }
 
   /*
@@ -1069,8 +1100,8 @@
 
   function openHub() {
     window.sscCloseSurfaces();
-    loadModule("hub").then(function (ok) {
-      if (ok && typeof window.sscHubOpen === "function") window.sscHubOpen();
+    openWith(HUB_ATTR, "hub", function () {
+      if (typeof window.sscHubOpen === "function") window.sscHubOpen();
     });
   }
 
@@ -1580,6 +1611,7 @@
   // Capture phase, on document: survives every topbar re-render and fires
   // even when a cloned button has lost its own listener.
   document.addEventListener("click", onTopbarClick, true);
+  document.addEventListener("pointerover", onTopbarHover, true);
   document.addEventListener("click", onDocumentClickClosePanel, true);
   watchTopbar();
   document.addEventListener("keydown", onPanelKey);

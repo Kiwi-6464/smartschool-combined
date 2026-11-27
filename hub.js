@@ -290,13 +290,17 @@
     return !!server && num(server.adminSetAt, 0) > arcade.adminSetAt;
   }
 
+  /** A message to background.js; null on any error, and after 6 s at most (a slow network must never freeze the Arcade). */
   function askBackground(msg) {
     return new Promise(function (resolve) {
+      var t = setTimeout(function () { resolve(null); }, 6000);
       try {
         chrome.runtime.sendMessage(msg, function (res) {
+          clearTimeout(t);
           resolve(chrome.runtime.lastError ? null : res);
         });
       } catch (e) {
+        clearTimeout(t);
         resolve(null);
       }
     });
@@ -328,6 +332,10 @@
             pushEconomy();
           }
         });
+      }).catch(function (e) {
+        // never leave a rejected promise behind: the lobby and every game wait on it; the next open tries again
+        console.error("[SSC] arcade load", e);
+        arcadeLoaded = null;
       });
     }
     return arcadeLoaded;
@@ -389,6 +397,10 @@
     },
     take: function (n) {
       return coinTake(n);
+    },
+    /** True for an account the admin set to unlimited: the farm shows the infinity sign. */
+    unlimited: function () {
+      return !!arcade.unlimited;
     },
     /** Adds coins. The farm never calls this: coins are won in the arcade and only spent on the farm. */
     give: function (n) {
@@ -690,6 +702,9 @@
       }, 140);
     }
     card.addEventListener("click", activate);
+    // a head start: the island's code starts loading while the pointer is on it
+    var PRELOAD = { stadion: "team", farm: "farm", chess: "chess" };
+    if (PRELOAD[def.id]) card.addEventListener("pointerenter", function () { loadModule(PRELOAD[def.id]); }, { once: true });
     card.addEventListener("keydown", function (e) {
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
@@ -809,8 +824,8 @@
       if (!/^\/results/.test(location.pathname)) location.assign(location.origin + "/results");
     },
     stadion: function () {
-      closeHub();
-      if (typeof window.sscTeamOpenSurfaces === "function") window.sscTeamOpenSurfaces();
+      if (typeof window.sscTeamOpenSurfaces === "function") window.sscTeamOpenSurfaces();   // it closes the Hub once the team code is there
+      else closeHub();
     },
     calc: function () {
       showCalc();
@@ -1250,6 +1265,11 @@
     { id: "dino", name: "Dino", tag: "Ren, spring en duik onder de vogels.", kind: "hub", module: "arcade3", full: true, unit: "punten", c: "var(--hb-green)" },
     { id: "blocks", name: "Blokken", tag: "Schuif en draai, maak rijen vol.", kind: "hub", module: "arcade3", full: true, unit: "punten", c: "var(--hb-orange)" },
     { id: "sweeper", name: "Mijnenveger", tag: "Een cijfer telt de mijnen eromheen. Open de rest.", kind: "hub", module: "arcade3", full: true, unit: "punten", c: "var(--hb-blue)" },
+    { id: "wordle", name: "Wordle", tag: "Raad het woord van 5 letters in 6 pogingen.", kind: "hub", module: "pz-wordle", full: true, unit: "punten", c: "var(--hb-green)" },
+    { id: "krillion", name: "Krillion", tag: "Duik de diepte in: hoe zeldzamer je antwoord, hoe dieper.", kind: "hub", module: "pz-krillion", full: true, unit: "punten", c: "var(--hb-blue)" },
+    { id: "farflung", name: "Farflung", tag: "Prik landen op een oude kaart. Zeldzaam = verder.", kind: "hub", module: "pz-farflung", full: true, unit: "km", c: "var(--hb-orange)" },
+    { id: "perceptle", name: "Perceptle", tag: "Vijf tests voor je ogen en je gevoel voor tijd.", kind: "hub", module: "pz-perceptle", full: true, unit: "punten", c: "var(--hb-acc)" },
+    { id: "fermi", name: "Fermi", tag: "Hoeveel? Ongeveer. Schat zonder op te zoeken.", kind: "hub", module: "pz-fermi", full: true, unit: "punten", c: "var(--hb-orange)" },
   ];
 
   /**
@@ -1432,6 +1452,67 @@
       bl += cell(171, 62, "#8cc63f", 7) + cell(178, 62, "#8cc63f", 7) + cell(164, 69, "#8cc63f", 7) + cell(171, 69, "#8cc63f", 7);
       return svg("", bl);
     }
+    // the five puzzle games: a small scene in each game's own style (own artwork)
+    if (id === "wordle") {
+      var wt = "", rows = [["draak", "yyxxx"], ["boord", "xgggg"], ["woord", "ggggg"]], col = { g: "#6aaa64", y: "#c9b458", x: "#787c7e" };
+      rows.forEach(function (rw, r) {
+        rw[0].split("").forEach(function (ch, c) {
+          var x = 49 + c * 21, y = 22 + r * 23;
+          wt += R(x, y, 18, 18, col[rw[1][c]]) + T(x + 9, y + 13.5, ch.toUpperCase(), 11, "#fff", ' text-anchor="middle"');
+        });
+      });
+      return svg("", R(0, 0, 200, 112, "#f7f7f7") + R(0, 0, 200, 14, "#fff") + '<line x1="0" y1="14" x2="200" y2="14" stroke="#d3d6da"/>' +
+        '<text x="100" y="11" font-size="10" font-weight="700" fill="#1a1a1b" text-anchor="middle" font-family="Georgia, serif">Wordle</text>' + wt +
+        R(52, 92, 96, 9, "#d3d6da", ' rx="2"') + R(58, 103, 84, 6, "#d3d6da", ' rx="2"'));
+    }
+    if (id === "krillion") {
+      var px = "", kr = ["....rrrr...", "..rrrrrrrr.", ".rrrrrrrrkr", "rrRrrrrrrrr", "r..r.r.r.r.", "..r.r.r.r.."], kc = { r: "#e8434b", R: "#ff8a8f", k: "#111" };
+      kr.forEach(function (row, r) { row.split("").forEach(function (ch, c) { if (kc[ch]) px += R(84 + c * 3, 66 + r * 3, 3, 3, kc[ch]); }); });
+      [[40, 90], [150, 80], [120, 100], [60, 60], [170, 58]].forEach(function (b) { px += R(b[0], b[1], 2, 2, "#cfefff", ' opacity=".5"'); });
+      var title = '<g font-family="Courier New, monospace" font-weight="700" font-size="21" text-anchor="middle" letter-spacing="2">' +
+        '<text x="98" y="29" fill="#ff3c5a" opacity=".85">KRILLION</text><text x="102" y="29" fill="#28dcff" opacity=".85">KRILLION</text><text x="100" y="29" fill="#fff">KRILLION</text></g>';
+      return svg(grad("ga-kr", "#3a96d6", "#071233"), R(0, 0, 200, 40, "#9fd8ff") + R(0, 40, 200, 72, "url(#ga-kr)") + R(0, 40, 200, 2, "#cfeeff") +
+        R(14, 12, 18, 5, "#fff") + R(18, 9, 9, 3, "#fff") + R(160, 16, 16, 4, "#fff") + title +
+        R(88, 33, 26, 4, "#5a3a22") + R(91, 37, 20, 3, "#5a3a22") + R(100, 22, 2, 11, "#6b4a2b") + R(102, 23, 6, 4, "#e8434b") + px +
+        '<g opacity=".35" fill="#cfefff"><path d="M30 42 L40 42 L70 112 L56 112 Z"/><path d="M120 42 L128 42 L150 112 L138 112 Z"/></g>');
+    }
+    if (id === "farflung") {
+      return svg("", R(0, 0, 200, 112, "#efe3c6") + R(8, 8, 184, 96, "#aebfbb", ' stroke="#6b5236" stroke-width="1.5"') +
+        '<g stroke="rgba(232,236,226,.8)" stroke-width="1" fill="none"><path d="M20 30 C40 18, 70 22, 78 40 S 60 80, 36 84 S 10 50, 20 30Z" transform="scale(1.06) translate(-3 -3)"/><path d="M104 20 C140 12, 180 26, 176 50 S 150 92, 118 88 S 96 40, 104 20Z" transform="scale(1.04) translate(-4 -2)"/></g>' +
+        '<g fill="#e9dcbc" stroke="#8a6f4e" stroke-width=".8"><path d="M20 30 C40 18, 70 22, 78 40 S 60 80, 36 84 S 10 50, 20 30Z"/><path d="M104 20 C140 12, 180 26, 176 50 S 150 92, 118 88 S 96 40, 104 20Z"/><path d="M120 40 L140 36 L150 52 L132 62 Z" fill="#cfe0b4" stroke="#2f7a3a" stroke-width="1.6"/><circle cx="90" cy="70" r="2.5"/></g>' +
+        '<path d="M30 76 C 50 70, 70 90, 96 70 S 120 50, 136 48" fill="none" stroke="#b5412c" stroke-width="1.4" stroke-dasharray="1 3" stroke-linecap="round"/>' +
+        '<line x1="136" y1="48" x2="136" y2="34" stroke="#3b2a1a" stroke-width="1.4"/><circle cx="136" cy="31" r="4" fill="#b5412c" stroke="#3b2a1a"/>' +
+        '<g transform="translate(176 88)"><circle r="9" fill="#efe3c6" stroke="#6b5236"/><path d="M0 -8 L2.5 0 L0 8 L-2.5 0Z" fill="#3b2a1a"/><path d="M0 -8 L2.5 0 L-2.5 0Z" fill="#b5412c"/></g>' +
+        '<text x="16" y="24" font-family="Georgia, serif" font-weight="700" font-size="15" fill="#3b2a1a" font-variant="small-caps" letter-spacing=".5">Farflung</text>');
+    }
+    if (id === "perceptle") {
+      // the result screen in miniature: title, a grade, the five tests as icons and the radar chart
+      var MO = ' font-family="ui-monospace, Consolas, monospace" font-weight="800"', CY = "#22d3ee", rad = "", poly = [];
+      function pv(i, r) { var an = -Math.PI / 2 + i * Math.PI * 2 / 5; return (152 + Math.cos(an) * r).toFixed(1) + "," + (58 + Math.sin(an) * r).toFixed(1); }
+      [34, 22].forEach(function (r) { rad += '<polygon points="' + [0, 1, 2, 3, 4].map(function (i) { return pv(i, r); }).join(" ") + '" fill="none" stroke="#2a3040" stroke-width="1"/>'; });
+      [0, 1, 2, 3, 4].forEach(function (i) { rad += '<line x1="152" y1="58" x2="' + pv(i, 34).replace(",", '" y2="') + '" stroke="#2a3040" stroke-width=".8"/>'; });
+      [0.92, 0.7, 0.86, 0.62, 0.95].forEach(function (v, i) { poly.push(pv(i, 34 * v)); });
+      rad += '<polygon points="' + poly.join(" ") + '" fill="' + CY + '" fill-opacity=".22" stroke="' + CY + '" stroke-width="1.6" stroke-linejoin="round"/>' +
+        poly.map(function (q) { var xy = q.split(","); return '<circle cx="' + xy[0] + '" cy="' + xy[1] + '" r="2" fill="' + CY + '"/>'; }).join("");
+      var ic = [
+        '<circle cx="5" cy="6" r="1.6"/><circle cx="11" cy="4.5" r="1.6"/><circle cx="8" cy="10" r="1.6"/><circle cx="13" cy="12" r="1.6"/><circle cx="4" cy="13" r="1.6"/>',
+        '<path d="M3 14 Q9 1 15 14" fill="none" stroke="' + CY + '" stroke-width="1.4" stroke-dasharray="2 1.6"/><circle cx="6.4" cy="7.6" r="1.9"/>',
+        '<path d="M3 14 H15 M3 14 L12 5" fill="none" stroke="' + CY + '" stroke-width="1.5" stroke-linecap="round"/><path d="M8 14 A5 5 0 0 0 6.6 10.5" fill="none" stroke="' + CY + '" stroke-width="1"/>',
+        '<path d="M5 15 L9 3 L13 15 Z" fill="none" stroke="' + CY + '" stroke-width="1.3" stroke-linejoin="round"/><path d="M9 12 L12 6" stroke="' + CY + '" stroke-width="1.4" stroke-linecap="round"/>',
+        '<path d="M3 9 H15" stroke="' + CY + '" stroke-width="1.5" stroke-linecap="round"/><path d="M7 5.5 V12.5" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>',
+      ].map(function (g, i) { return '<g transform="translate(' + (14 + i * 22) + ' 80)">' + R(0, 0, 18, 18, "#171a22", ' rx="4" stroke="#262a35"') + '<g fill="' + CY + '">' + g + "</g></g>"; }).join("");
+      return svg('<radialGradient id="ga-pc" cx=".76" cy=".52" r=".55"><stop offset="0" stop-color="#0f3a44"/><stop offset="1" stop-color="#0b0c10"/></radialGradient>',
+        R(0, 0, 200, 112, "url(#ga-pc)") + rad +
+        '<text x="14" y="24" font-size="13" letter-spacing="2.6" fill="#f2f4f8"' + MO + '>PERCEPTLE</text>' +
+        '<text x="14" y="34" font-size="6" letter-spacing="1.6" fill="#8a93a3"' + MO + '>5 TESTS · 1 SCORE</text>' +
+        '<text x="12" y="70" font-size="34" fill="' + CY + '"' + MO + '>A</text><text x="38" y="70" font-size="13" fill="#f2f4f8"' + MO + '>87</text><text x="58" y="70" font-size="6.5" fill="#8a93a3"' + MO + '>/100</text>' + ic);
+    }
+    if (id === "fermi") {
+      return svg(grad("ga-fm", "#f97316", "#ea580c"), R(0, 0, 200, 112, "#fff7ed") + R(18, 12, 164, 88, "url(#ga-fm)", ' rx="16"') +
+        '<text x="32" y="50" font-family="system-ui, sans-serif" font-weight="900" font-size="26" fill="#fff" letter-spacing="-.5">Hoeveel?</text>' +
+        '<text x="96" y="72" font-family="Segoe Print, Bradley Hand, Comic Sans MS, cursive" font-weight="700" font-size="17" fill="#fde047" transform="rotate(-5 120 66)">ongeveer.</text>' +
+        [0, 1, 2].map(function (i) { return R(32 + i * 22, 80, 18, 10, i ? "rgba(255,255,255,.2)" : "#fff", ' rx="5"') + T(41 + i * 22, 88, "V" + (i + 1), 6.5, i ? "#fff" : "#ea580c", ' text-anchor="middle"'); }).join(""));
+    }
     // roulette
     var seg = "", n = 37, P = function (an, rr) { return (52 + Math.cos(an) * rr).toFixed(2) + " " + (56 + Math.sin(an) * rr).toFixed(2); };
     for (var s = 0; s < n; s++) {
@@ -1487,7 +1568,7 @@
         info.appendChild(h("span", "gc-name", g.name));
         info.appendChild(h("span", "gc-tag", g.tag));
         var rec = g.kind === "widget" ? wbest[g.best] : Number(arcade.best[g.id]) || 0;
-        info.appendChild(h("span", "gc-best", rec ? "Record: " + fmt(rec) + (g.kind === "widget" || g.unit === "punten" ? " punten" : " munten winst") : "Nog geen record"));
+        info.appendChild(h("span", "gc-best", rec ? "Record: " + fmt(rec) + (g.kind === "widget" ? " punten" : g.unit ? " " + g.unit : " munten winst") : "Nog geen record"));
         card.appendChild(info);
         var play = h("span", "gc-play");
         play.appendChild(icon('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>'));
@@ -2083,6 +2164,8 @@
     "@media (prefers-reduced-motion: reduce) { .wa-float { animation: none; } .isl-float { animation: none; } }",
     ".gc-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .5s cubic-bezier(.3, 1.5, .5, 1); }",
     ".gc-art--img svg { visibility: hidden; } .gc:hover .gc-img { transform: scale(1.04); }",
+    /* square logos (svg): shown whole, on top of the drawn colour scene */
+    ".gc-img[src$='.svg'] { object-fit: contain; padding: 6px 0; } .gc-art--img:has(.gc-img[src$='.svg']) svg { visibility: visible; } .gc-art--img .gc-pzname { visibility: hidden; }",
   ].join("\n");
 
   window.sscHubOpen = openHub;

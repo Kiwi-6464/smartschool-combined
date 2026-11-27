@@ -249,6 +249,10 @@
     "  background: var(--ssc-base01, #f0f2f5); color: var(--ssc-text, #1a1a2e); cursor: pointer; pointer-events: auto;",
     "}",
     ".current-category { margin: 0; font-size: 1.6rem; font-weight: 600; }",
+    ".theme-search { margin-left: auto; min-width: 12rem; max-width: 18rem; flex: 1; padding: .55rem .9rem; font: inherit; font-size: 1.2rem; border-radius: 99rem; border: 1px solid var(--ssc-base03, #d1d5db); background: var(--ssc-base01, #f0f2f5); color: var(--ssc-text, #1a1a2e); }",
+    ".theme-search:focus-visible { outline: 2px solid var(--ssc-accent, #2b6cb0); outline-offset: 2px; }",
+    ".theme-none { grid-column: 1 / -1; margin: 1rem 0; opacity: .7; font-size: 1.2rem; }",
+    ".theme-tiles[hidden] { display: none; }",
     ".theme-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 1rem; width: 100%; padding-right: 1rem; box-sizing: border-box; }",
     ".theme-tile {",
     "  display: flex; flex-direction: column; overflow: hidden; padding: 0; text-align: left;",
@@ -816,15 +820,21 @@
 
   /* ---------- page: Uiterlijk ---------- */
 
-  var THEME_CATEGORY_ORDER = ["car", "japan", "space", "games", "nature", "dark", "light", "other"];
+  var THEME_CATEGORY_ORDER = ["car", "japan", "space", "games", "animals", "mountains", "water", "sky", "seasons", "night", "system", "dark", "light", "other"];
   var THEME_CATEGORY_NAMES = {
     car: "Auto's",
     japan: "Japan",
     space: "Ruimte",
     games: "Games",
-    nature: "Natuur",
-    dark: "Donker",
-    light: "Licht",
+    animals: "Dieren & fantasie",
+    mountains: "Bergen",
+    water: "Zee & meer",
+    sky: "Woestijn & lucht",
+    seasons: "Seizoenen & planten",
+    night: "Nacht & tech",
+    system: "Systemen",
+    dark: "Donker (effen)",
+    light: "Licht (effen)",
     other: "Overig",
     custom: "Eigen",
   };
@@ -903,6 +913,20 @@
     return tile;
   }
 
+  /** Tiles carry data-tid (one theme) or data-holds (a folder); this only flips the is-selected class. */
+  function markSelected(container, s) {
+    var active = s.theme || "default";
+    var key = active === "custom" ? "custom:" + (s.customThemeId || "") : active;
+    var tiles = container.querySelectorAll(".theme-tile");
+    for (var i = 0; i < tiles.length; i++) {
+      var t = tiles[i];
+      var on = t.dataset.tid !== undefined ? t.dataset.tid === key
+        : t.dataset.holds !== undefined ? (" " + t.dataset.holds + " ").indexOf(" " + (active === "custom" ? "custom" : active) + " ") !== -1
+        : t.classList.contains("is-selected");
+      t.classList.toggle("is-selected", on);
+    }
+  }
+
   function renderThemeSelector(container, s) {
     container.textContent = "";
     var top = el("div", "theme-top-container");
@@ -920,25 +944,37 @@
       ? "Alle thema's"
       : (THEME_CATEGORY_NAMES[themeCategory] || themeCategory) + " thema's";
     top.appendChild(el("h2", "current-category", titleText));
+    var search = null;
+    if (themeCategory === "all") {
+      search = el("input", "theme-search");
+      search.type = "search";
+      search.placeholder = "Zoek een thema…";
+      search.setAttribute("aria-label", "Zoek een thema");
+      top.appendChild(search);
+    }
     container.appendChild(top);
 
     var grid = el("div", "theme-tiles");
     container.appendChild(grid);
     var active = s.theme || "default";
 
+    // Only the selection changes: mark it in place. A re-render rebuilt every tile and reloaded every picture (all tiles flashed grey).
     function choose(patch) {
       save(patch).then(function (next) {
-        renderThemeSelector(container, next || s);
+        s = next || s;
+        markSelected(container, s);
       });
     }
 
     if (themeCategory === "all") {
       // "Geen thema": Smartschool's own colours.
-      grid.appendChild(themeTile("Geen thema", function () {
+      var none = themeTile("Geen thema", function () {
         choose({ theme: "default" });
       }, active === "default", function (img) {
         img.style.backgroundImage = "linear-gradient(135deg, #ff520e, #ffb08a)";
-      }));
+      });
+      none.dataset.tid = "default";
+      grid.appendChild(none);
       var cats = THEME_CATEGORY_ORDER.concat(["custom"]);
       for (var c = 0; c < cats.length; c++) {
         (function (cat) {
@@ -947,7 +983,7 @@
           var holds = cat === "custom"
             ? active === "custom"
             : ids.indexOf(active) !== -1;
-          grid.appendChild(themeTile(THEME_CATEGORY_NAMES[cat] || cat, function () {
+          var folder = themeTile(THEME_CATEGORY_NAMES[cat] || cat, function () {
             themeCategory = cat;
             renderThemeSelector(container, s);
           }, holds, function (img) {
@@ -968,11 +1004,41 @@
               }
               themePreviewStyle(img, cover);
             }
-          }, ids.length));
+          }, ids.length);
+          folder.dataset.holds = cat === "custom" ? "custom" : ids.join(" ");
+          grid.appendChild(folder);
         })(cats[c]);
       }
       grid.appendChild(addThemeTile(container, s));
       grid.appendChild(forumThemeTile());
+
+      // Search over every theme by name; the folder grid is hidden while there is a query.
+      var found = el("div", "theme-tiles");
+      found.hidden = true;
+      container.appendChild(found);
+      var allThemes = window.SSC_THEMES || {};
+      var every = [];
+      THEME_CATEGORY_ORDER.forEach(function (cat) {
+        themeIdsFor(cat).forEach(function (id) { if (every.indexOf(id) === -1) every.push(id); });
+      });
+      search.addEventListener("input", function () {
+        var q = search.value.trim().toLowerCase();
+        grid.hidden = !!q;
+        found.hidden = !q;
+        found.textContent = "";
+        if (!q) return;
+        var hits = every.filter(function (id) {
+          return (((allThemes[id] && allThemes[id].name) || id) + " " + id).toLowerCase().indexOf(q) !== -1;
+        });
+        if (!hits.length) found.appendChild(el("p", "theme-none", "Geen thema gevonden voor “" + search.value.trim() + "”."));
+        hits.forEach(function (id) {
+          var t = themeTile((allThemes[id] && allThemes[id].name) || id, function () { choose({ theme: id }); }, (s.theme || "default") === id, function (img) {
+            themePreviewStyle(img, id);
+          });
+          t.dataset.tid = id;
+          found.appendChild(t);
+        });
+      });
       return;
     }
 
@@ -990,11 +1056,13 @@
     var themes = window.SSC_THEMES || {};
     for (var j = 0; j < ids2.length; j++) {
       (function (id) {
-        grid.appendChild(themeTile((themes[id] && themes[id].name) || id, function () {
+        var t = themeTile((themes[id] && themes[id].name) || id, function () {
           choose({ theme: id });
         }, active === id, function (img) {
           themePreviewStyle(img, id);
-        }));
+        });
+        t.dataset.tid = id;
+        grid.appendChild(t);
       })(ids2[j]);
     }
   }
@@ -1013,6 +1081,7 @@
         "linear-gradient(135deg, " + (entry.bg || "#141414") + " 0 52%, " + (entry.card || "#1f1f1f") + " 52% 74%, " +
         (entry.accent || "#3ba37a") + " 74%)";
     });
+    tile.dataset.tid = "custom:" + entry.id;
     wrap.appendChild(tile);
 
     var actions = el("div", "theme-tile-actions");
@@ -1897,9 +1966,14 @@
     return null;
   }
 
+  var cardCodeAsked = false;
   function tierFor(pct) {
     var card = window.sscFifaCard;
     if (card && typeof card.tierForPercent === "function" && pct !== null) return card.tierForPercent(pct);
+    if (!card && !cardCodeAsked && typeof window.sscLoadModule === "function") {
+      cardCodeAsked = true;   // the card code is part of the lazy "cutscene" module: load it, then repaint the list once
+      window.sscLoadModule("cutscene").then(function () { if (typeof renderPuntenList === "function") renderPuntenList(); }, function () {});
+    }
     return null;
   }
 

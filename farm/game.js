@@ -134,7 +134,7 @@
   function hud() {
     $(".fg-star b").textContent = S.lvl; const need = D.xpNeed(S.lvl);
     $(".fg-xp i").style.width = Math.min(100, (S.xp / need) * 100) + "%"; $(".fg-xp span").textContent = S.xp + " / " + need + " XP";
-    $(".fg-coins b").textContent = Wallet.get(); $(".fg-plus").style.display = Wallet.demo ? "" : "none";
+    $(".fg-coins b").textContent = Wallet.inf && Wallet.inf() ? "∞" : Wallet.get(); $(".fg-plus").style.display = Wallet.demo ? "" : "none";
     $('[data-a="mute"]').classList.toggle("off", !!S.mute);
   }
 

@@ -544,7 +544,13 @@
   /* ---------- the cutscene click ---------- */
 
   function playCard(card) {
-    if (typeof window.sscPlayCutscene !== "function") return;
+    if (typeof window.sscPlayCutscene !== "function") {
+      if (typeof window.sscLoadModule === "function" && !card.__sscLoading) {
+        card.__sscLoading = true;
+        window.sscLoadModule("cutscene").then(function () { card.__sscLoading = false; playCard(card); }, function () { card.__sscLoading = false; });
+      }
+      return;
+    }
     var g = card.grade;
     window.sscPlayCutscene({
       grade: card.op20 === null ? 0 : card.op20,

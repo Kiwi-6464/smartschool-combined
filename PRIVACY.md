@@ -25,6 +25,7 @@ Stored with `chrome.storage.local` on your device only (see `settings.js`, `hub.
 | Calculator access and welcome flags | `sscCalculatorAccess`, `sscWelcomeSeen` | Remember a choice |
 | Farm game state | farm game keys | Your farm |
 | Cube Dash progress (best percentage, cleared levels) and the optional poker server address | `sscGeometry`, `sscPokerServer` | Remember your progress and a server address you typed yourself |
+| Puzzle games: Wordle results (played, won, streak, guess spread) and settings (language, hard mode, theme, contrast), recent Wordle answers; Krillion dives (scores, best, average) and settings (timer, sound, less motion); Farflung passport (countries you pinned right, with their grade), logbook of expeditions and settings; Perceptle and Fermi results (best, rounds, recent scores) and the Fermi scratch pad text; which prompts and topics you saw lately, so they do not repeat | `sscPuzzles` | Show your statistics, passport and records, keep your settings, avoid repeats |
 | Which owner messages you already saw | `sscAnnounce_{userId}` (the ids of the messages you closed, the ones on screen in another tab, and the time of the last check) | Show each message once |
 
 The extension reads your grades and agenda from the Smartschool page you are already logged in on, using that page's own requests to `/results/api/` and `/planner/api/`. It never sees or stores your Smartschool password.

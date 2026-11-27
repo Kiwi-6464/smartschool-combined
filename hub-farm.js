@@ -64,7 +64,7 @@
           base: chrome.runtime.getURL("farm/assets/"),
           teachers: out[1],
           state: state || null,
-          wallet: { get: eco.coins, spend: eco.take },
+          wallet: { get: eco.coins, spend: eco.take, inf: eco.unlimited },
           onSave: function (s) {
             eco.save(key, s);
           },

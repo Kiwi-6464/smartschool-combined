@@ -23,6 +23,12 @@ Required Notice: Copyright (c) 2026 js664. CijferReveal: https://github.com/js66
 ## Farm art
 - `farm/assets/` uses models by Kenney (https://kenney.nl), CC0 1.0. See `farm/CREDITS.txt`.
 
+## Puzzle game data
+- `puzzles/words.js` (Dutch): OpenTaal word list, Revised BSD and/or CC BY 3.0, (c) OpenTaal. Licence copy: `puzzles/LICENSE-OpenTaal.txt`.
+- `puzzles/words.js` (English): ENABLE word list, generally described as public domain: TO VERIFY.
+- `puzzles/world.js`: world-atlas (c) 2013-2019 Michael Bostock, ISC licence; shapes from Natural Earth (public domain).
+- Details and the full ISC text: `puzzles/CREDITS.txt`. The game ideas follow Wordle and the everythingle.com games; their code, texts, data and logos are not used.
+
 ## Not included in this repository
 - Sound effects (`assets/audio/*.mp3`): not ours to redistribute here (`.gitignore`).
 - `firebase-config.js`: holds private project keys. Use `firebase-config.example.js`.

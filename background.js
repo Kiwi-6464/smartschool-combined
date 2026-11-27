@@ -976,7 +976,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
  * same isolated world as the manifest's content scripts. Only these files;
  * anything else in the message is refused.
  */
-var INJECTABLE = ["league.js", "team.js", "ti84.js", "widget-games.js", "widget-3d.js", "widgets.js", "widget-system.js", "hub-games.js", "hub-geometry.js", "hub-poker.js", "hub-arcade3.js", "hub.js", "farm/assets/atlas.js", "farm/assets/masks.js", "farm/data.js", "farm/css.js", "farm/game.js", "hub-farm.js", "chess-engine.js", "chess-bot.js", "hub-chess.js", "welcome.js", "admin.js", "announce.js", "forum.js"];
+var INJECTABLE = ["fifa-card.js", "backdrop.js", "cutscene.js", "tunnel.js", "cutscene-styles.js", "league.js", "team.js", "ti84.js", "widget-games.js", "widget-3d.js", "widgets.js", "widget-system.js", "hub-games.js", "hub-geometry.js", "hub-poker.js", "hub-arcade3.js", "puzzles/kit.js", "puzzles/words.js", "puzzles/wordle.js", "puzzles/krillion-data.js", "puzzles/krillion.js", "puzzles/world.js", "puzzles/farflung-data.js", "puzzles/farflung.js", "puzzles/perceptle.js", "puzzles/fermi-data.js", "puzzles/fermi.js", "hub.js", "farm/assets/atlas.js", "farm/assets/masks.js", "farm/data.js", "farm/css.js", "farm/game.js", "hub-farm.js", "chess-engine.js", "chess-bot.js", "hub-chess.js", "welcome.js", "admin.js", "announce.js", "forum.js"];
 
 chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   if (!msg || msg.type !== "ssc:inject") return;

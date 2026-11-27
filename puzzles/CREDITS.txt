@@ -1,0 +1,38 @@
+Puzzle games (Wordle, Krillion, Farflung, Perceptle, Fermi): sources of the bundled data
+=====================================================================================
+
+All game code, the Krillion prompts and tiers, the Farflung topics and grades, the Fermi questions and their
+napkin math, and all artwork are our own. The game ideas and rules follow existing games
+(Wordle; Krillion, Farflung, Perceptle and Fermi on everythingle.com); no code, text, data or images were copied from them.
+
+1. Dutch word list (puzzles/words.js, "nl")
+   Nederlandse woordenlijst, (c) OpenTaal, https://opentaal.org
+   Source: https://github.com/OpenTaal/opentaal-wordlist
+   Licence: Revised BSD License and/or CC BY 3.0, at the user's choice. A copy of the licence file is kept next
+   to this file as LICENSE-OpenTaal.txt, as OpenTaal asks. We used the 5-letter words (a-z only) as valid guesses
+   and picked the answer words by hand.
+
+2. English word list (puzzles/words.js, "en")
+   ENABLE word list (enable1.txt). Generally described as public domain. TO VERIFY before a public release.
+   We used the 5-letter words as valid guesses and picked the answer words by hand.
+
+3. World map (puzzles/world.js)
+   world-atlas 2.0.2, countries-50m, (c) 2013-2019 Michael Bostock, ISC licence:
+
+     Copyright 2013-2019 Michael Bostock
+
+     Permission to use, copy, modify, and/or distribute this software for any purpose
+     with or without fee is hereby granted, provided that the above copyright notice
+     and this permission notice appear in all copies.
+
+     THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+     REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+     FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+     INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
+     OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+     TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+     THIS SOFTWARE.
+
+   The shapes come from Natural Earth (naturalearthdata.com), which is in the public domain.
+   We simplified the shapes, projected them (Mercator), left out Antarctica, added Dutch country names and
+   assigned every territory to the country that governs it.
