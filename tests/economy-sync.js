@@ -9,9 +9,9 @@ const b = src.indexOf("/* The farm spends the same coins");
 assert(a > 0 && b > a, "markers not found in hub.js");
 const slice = src.slice(a, b);
 
-function run(local, server) {
+function run(local, server, host) {
   const listeners = {};
-  const document = { addEventListener(t, fn) { listeners[t] = fn; } };
+  const document = { addEventListener(t, fn) { listeners[t] = fn; }, querySelector() { return null; } };
   const store = { sscUserEconomy_u1: local };
   const db = { economies: { u1: server } };
   const chrome = { runtime: { lastError: null, sendMessage(msg, cb) {
@@ -22,9 +22,9 @@ function run(local, server) {
     if (!evalRule(r[".write"], c) || !evalRule(r[".validate"], c)) return refuse();
     db.economies.u1 = n; setTimeout(() => cb({ ok: true }), 0);
   } } };
-  const make = new Function("chrome", "storageGet", "storageSet", "userKeySuffix", "document", "fmt",
+  const make = new Function("chrome", "storageGet", "storageSet", "userKeySuffix", "document", "fmt", "window", "location",
     slice + "; return { loadArcade: loadArcade, saveArcade: saveArcade, coinTake: coinTake, coinGive: coinGive, get: function () { return arcade; }, set: function (c) { arcade.coins = c; } };");
-  const api = make(chrome, (keys) => Promise.resolve(Object.fromEntries(keys.map((k) => [k, store[k]]))), (k, v) => { store[k] = v; }, () => Promise.resolve("u1"), document, (n) => String(n));
+  const api = make(chrome, (keys) => Promise.resolve(Object.fromEntries(keys.map((k) => [k, store[k]]))), (k, v) => { store[k] = v; }, () => Promise.resolve("u1"), document, (n) => String(n), { sscClassAccess: () => Promise.resolve({ className: "5D-TWE" }) }, { hostname: host || "x.smartschool.be" });
   api.gesture = (trusted) => { ["pointerdown", "keydown", "click"].forEach((t) => listeners[t]({ isTrusted: trusted })); };
   return { api, db };
 }
@@ -56,6 +56,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await t.api.loadArcade(); await wait(50);
   assert.strictEqual(t.api.get().coins, 1e12, "the local balance is never cut back");
   assert(t.db.economies.u1.coins <= 1000 + 5000000 + 200 && t.db.economies.u1.coins > 1000, "the database got at most one bucket, got " + t.db.economies.u1.coins);
+  assert.strictEqual(t.db.economies.u1.cls, "5D-TWE", "the class goes with the balance (admin board class picker)");
 
   // 5) a big honest win fits in the bucket at once (all on black), and a different account cannot write the balance at all
   t = run({ coins: 1000000, peak: 1000000, updatedAt: now - 5000, adminSetAt: 0 }, { coins: 1000000, peak: 1000000, updatedAt: now - 5000, authUid: "A" });
@@ -98,5 +99,17 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.strictEqual(t.api.coinTake(1e9), true, "spending works");
   assert.strictEqual(t.api.get().coins, 1e15, "an unlimited balance does not go down");
   assert.strictEqual(t.api.coinGive(50), false, "and does not go up either");
+  // 7) a new student of the owner's school who never played: a starting balance with the class is stored (listed in the admin board)
+  t = run(undefined, undefined, "dbh.smartschool.be");
+  await t.api.loadArcade(); await wait(30);
+  assert(t.db.economies.u1 && t.db.economies.u1.cls === "5D-TWE" && t.db.economies.u1.coins === 1000, "new student listed with class");
+  // ... but not for another school, and never over coins that exist on either side
+  t = run(undefined, undefined, "other.smartschool.be");
+  await t.api.loadArcade(); await wait(30);
+  assert(!t.db.economies.u1, "another school: nothing stored");
+  t = run(undefined, { coins: 777, peak: 777, updatedAt: 1000, adminSetAt: 0, authUid: "A" }, "dbh.smartschool.be");
+  await t.api.loadArcade(); await wait(30);
+  assert.strictEqual(t.api.get().coins, 777, "the server balance is taken");
+  assert(t.db.economies.u1.coins === 777 && t.db.economies.u1.cls === "5D-TWE", "the class is added, the coins stay");
   console.log("economy-sync: ok");
 })().catch((e) => { console.error(e); process.exit(1); });

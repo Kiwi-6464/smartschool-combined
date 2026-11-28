@@ -216,7 +216,7 @@
     win.style.setProperty("--on-accent", (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255 > 0.58 ? "#111" : "#fff");
 
     var me = null, tab = opts.tab === "themes" ? "themes" : "levels", sort = "best", formOpen = false, query = "", onlyMine = false;
-    var items = { levels: null, themes: null };
+    var items = { levels: null, themes: null }, failed = { levels: "", themes: "" };
 
     function say(t, kind) { statusEl.textContent = t || ""; statusEl.setAttribute("data-kind", kind || ""); }
     function onKey(e) { if (e.key === "Escape") { e.stopPropagation(); close(); } }
@@ -233,9 +233,19 @@
       var pre = kind === "levels" && typeof window.sscLoadModule === "function" && !(window.sscHubGames && window.sscHubGames.geometryPreview)
         ? window.sscLoadModule("arcade2").then(function () {}, function () {}) : Promise.resolve();
       return pre.then(function () { return ask({ type: "ssc:forumList", kind: kind }); }).then(function (r) {
-        if (!r || !r.ok) { say(errText(r), "err"); return; }
-        items[kind] = r.items; say("");
+        if (!r || !r.ok) { failed[kind] = errText(r); say(failed[kind], "err"); return; }
+        failed[kind] = ""; items[kind] = r.items; say("");
       });
+    }
+
+    /** After a failed load: the reason and a button to try again, instead of "Laden…" forever. */
+    function retryBox(kind) {
+      var d = el("div", "empty"), b = el("button", "btn", "Opnieuw proberen");
+      d.appendChild(el("div", "", failed[kind]));
+      b.style.marginTop = "10px";
+      b.addEventListener("click", function () { failed[kind] = ""; show(); load(kind).then(show); });
+      d.appendChild(b);
+      return d;
     }
 
     function switchTo(k) {
@@ -330,13 +340,13 @@
     function paintLevels() {
       body.appendChild(el("div", "intro", "Levels die klasgenoten in Cube Dash gebouwd hebben. Speel ze en stem op de goede. Zelf een level maken? Druk op “Nieuw level bouwen”: je klikt blokken en spikes op een raster."));
       var top = el("div", "row"), mk = el("button", "btn big", "Nieuw level bouwen"); mk.addEventListener("click", build);
-      top.appendChild(mk); top.appendChild(el("span", "hint", items.levels ? items.levels.length + (items.levels.length === 1 ? " level" : " levels") + " op het forum" : "Laden…"));
+      top.appendChild(mk); top.appendChild(el("span", "hint", items.levels ? items.levels.length + (items.levels.length === 1 ? " level" : " levels") + " op het forum" : failed.levels ? "" : "Laden…"));
       body.appendChild(top);
       var box = el("div", "list");
       function fill() {
         box.textContent = "";
         var all = sorted(items.levels || []), list = all.filter(matches), best = all.length && sort === "best" && score(all[0]) > 0 ? all[0].id : null;
-        if (!items.levels) { box.appendChild(el("div", "empty", "Laden…")); return; }
+        if (!items.levels) { box.appendChild(failed.levels ? retryBox("levels") : el("div", "empty", "Laden…")); return; }
         if (!all.length) { box.appendChild(el("div", "empty", "Nog geen levels. Wees de eerste: bouw er een met “Nieuw level bouwen”!")); return; }
         if (!list.length) { box.appendChild(el("div", "empty", "Geen levels gevonden voor deze zoekopdracht.")); return; }
         list.forEach(function (it) {
@@ -423,14 +433,14 @@
     function paintThemes() {
       var top = el("div", "row"), up = el("button", "btn big", formOpen ? "Formulier sluiten" : "Thema uploaden");
       up.addEventListener("click", function () { formOpen = !formOpen; show(); });
-      top.appendChild(up); top.appendChild(el("span", "hint", items.themes ? items.themes.filter(function (x) { return x.approved; }).length + " goedgekeurde thema’s" : "Laden…"));
+      top.appendChild(up); top.appendChild(el("span", "hint", items.themes ? items.themes.filter(function (x) { return x.approved; }).length + " goedgekeurde thema’s" : failed.themes ? "" : "Laden…"));
       body.appendChild(el("div", "intro", "Complete thema’s van klasgenoten: kleuren en eventueel een achtergrond. Stem op de mooiste en druk op “Gebruik”. Nieuwe thema’s verschijnen pas nadat de beheerder ze goedkeurt."));
       body.appendChild(top);
       body.appendChild(paintForm());
       var box = el("div", "list");
       function fill() {
         box.textContent = "";
-        if (!items.themes) { box.appendChild(el("div", "empty", "Laden…")); return; }
+        if (!items.themes) { box.appendChild(failed.themes ? retryBox("themes") : el("div", "empty", "Laden…")); return; }
         var shown = items.themes.filter(function (it) { return it.approved || it.own || me.admin; });
         var list = sorted(shown).filter(matches);
         list.sort(function (a, b) { return (a.approved ? 1 : 0) - (b.approved ? 1 : 0); }); // waiting ones on top: the owner sees them first

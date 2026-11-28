@@ -1,5 +1,5 @@
 /**
- * Smartschool Combined — shared helpers for the puzzle games (Wordle, Krillion, Farflung, Perceptle, Fermi).
+ * Smartschool Combined — shared helpers for the puzzle games (Wordle; the others were archived in 7.0.0).
  * Loaded first by every puzzle module (lazy.js); the games themselves live in puzzles/<game>.js.
  *   window.sscPz = { h, btn, pick, shuffle, clamp01, norm, lifecycle, pay, store, style, modal, toast, copy, beep, calm, fmt }
  * Storage: one chrome.storage.local key "sscPuzzles", one object per game (settings, stats, history). Nothing leaves the device.
@@ -134,11 +134,6 @@
       o.start(t); o.stop(t + ms / 1000 + 0.02);
     } catch (e) { /* no sound */ }
   }
-  function audioTime() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); return actx.currentTime; } catch (e) { return performance.now() / 1000; } }
-  /** How late scheduled sound reaches the ear, in ms (0 when unknown). */
-  function latency() {
-    try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); return Math.max(0, ((actx.outputLatency || 0) + (actx.baseLatency || 0)) * 1000); } catch (e) { return 0; }
-  }
   function calm() { try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } }
   function fmt(n, d) { return Number(n).toLocaleString("nl-BE", { maximumFractionDigits: d == null ? 0 : d }); }
 
@@ -161,6 +156,6 @@
 
   window.sscPz = {
     h: h, btn: btn, pick: pick, shuffle: shuffle, clamp01: clamp01, norm: norm, lifecycle: lifecycle, pay: pay, store: store,
-    style: style, modal: modal, toast: toast, copy: copy, beep: beep, audioTime: audioTime, latency: latency, calm: calm, fmt: fmt, BASE: BASE,
+    style: style, modal: modal, toast: toast, copy: copy, beep: beep, calm: calm, fmt: fmt, BASE: BASE,
   };
 })();

@@ -356,9 +356,10 @@
     }
   }
 
-  // Up before Smartschool paints, so its big photograph never shows; the
-  // theme's colours follow as soon as storage answers.
-  if (onLogin) applyLoginTheme(null);
+  // The sign-in page is only restyled when a theme is chosen: without one it stays exactly Smartschool's own page, with the
+  // school's own photograph (someone who only wants the points or the games sees nothing strange). Storage answers before the
+  // first paint in practice, so a themed page does not flash the photograph.
+  function loginThemed(boot) { return !!(boot && boot.active); }
 
   /* ---------- 1. the theme, from layout.js's last snapshot ---------- */
 
@@ -389,7 +390,7 @@
   try {
     chrome.storage.local.get(["sscThemeBoot", "sscSettings"], function (res) {
       applyBootTheme(res && res.sscThemeBoot);
-      if (onLogin) {
+      if (onLogin && loginThemed(res && res.sscThemeBoot)) {
         applyLoginTheme(res && res.sscThemeBoot);
         mountLoginWallpaper(res && res.sscThemeBoot, res && res.sscSettings);
       }
@@ -408,11 +409,12 @@
       onLogin = true;
       try {
         chrome.storage.local.get(["sscThemeBoot", "sscSettings"], function (res) {
+          if (!loginThemed(res && res.sscThemeBoot)) return;
           applyLoginTheme(res && res.sscThemeBoot);
           mountLoginWallpaper(res && res.sscThemeBoot, res && res.sscSettings);
         });
       } catch (e) {
-        applyLoginTheme(null);
+        /* No storage: no theme is known, Smartschool's own sign-in page stays. */
       }
     }, { once: true });
   }

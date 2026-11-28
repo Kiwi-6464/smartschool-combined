@@ -418,8 +418,8 @@
     "  box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 12px 22px -10px var(--ssc-shadow, rgba(0,0,0,.55)); }",
     ".ssc-btn:active:not(:disabled), .ssc-btn-ghost:active, .ssc-saved-btn:active, .ssc-wg-btn:active { scale: .96; }",
   ].join("\n") +
-    // settings-window.js loads first (manifest order) and owns its own rules.
-    (window.sscSettingsWindow ? "\n" + window.sscSettingsWindow.CSS : "");
+    // settings-window.js is a lazy module now: its rules are added to the shadow root when it arrives (renderSettings).
+    "";
 
   /**
    * Loads an on-demand module (lazy.js). Resolves false instead of
@@ -479,10 +479,17 @@
     if (!settingsBody) return;
     var sw = window.sscSettingsWindow;
     if (!sw) {
+      // the window (~100 KB) is only fetched the first time the panel opens
       settingsBody.textContent = "";
-      settingsBody.appendChild(el("div", "ssc-hint", "De instellingen konden niet geladen worden."));
+      settingsBody.appendChild(el("div", "ssc-hint", "Instellingen laden..."));
+      loadModule("settingswin").then(function (ok) {
+        if (ok && window.sscSettingsWindow) return renderSettings(page);
+        settingsBody.textContent = "";
+        settingsBody.appendChild(el("div", "ssc-hint", "De instellingen konden niet geladen worden."));
+      });
       return;
     }
+    ensureModuleCss("settingswin", sw.CSS);
     sw.render(settingsBody);
     if (page) sw.show(page);
   }
@@ -1018,6 +1025,26 @@
     });
   }
 
+  var CLASS_SYNC_KEY = "sscClassSyncAt";
+  function syncClassDaily() {
+    try {
+      chrome.storage.local.get(CLASS_SYNC_KEY, function (res) {
+        if (chrome.runtime.lastError) return;
+        var last = Number(res && res[CLASS_SYNC_KEY]) || 0;
+        if (Date.now() - last < 864e5) return;
+        var mark = {};
+        mark[CLASS_SYNC_KEY] = Date.now();
+        chrome.storage.local.set(mark);
+        // loadArcade (hub.js) stores a starting balance for a new student, or adds the class to an online balance that misses it
+        loadModule("hub").then(function (ok) {
+          if (ok && window.sscHubEconomy) window.sscHubEconomy.ready();
+        });
+      });
+    } catch (e) {
+      /* extension reloaded: the next page load tries again */
+    }
+  }
+
   function checkAnnouncements(minGap) {
     if (window.top !== window || typeof window.sscGetUserId !== "function" || annBusy) return;
     annBusy = true;
@@ -1058,7 +1085,7 @@
   }
 
   /**
-   * "Doneer": plain text, no icon, left of the profile picture. Insert-or-repair
+   * "Doneer": text with a small heart (drawn by themes.css), left of the profile picture. Insert-or-repair
    * like the hub button, so an SPA re-render cannot leave two behind.
    */
   function mountDonateButton(nav) {
@@ -1482,8 +1509,7 @@
 
     // documentElement, never body — the white-bar bug.
     document.documentElement.appendChild(host);
-
-    renderSettings();
+    // the body is filled when the panel opens (openPanel), so the settings module is not loaded on every page
   }
 
   /* ---------- boot ---------- */
@@ -1557,6 +1583,10 @@
     // back on the tab: check right away (at most every 5 s)
     document.addEventListener("visibilitychange", function () { if (!document.hidden) checkAnnouncements(5000); });
     window.addEventListener("focus", function () { checkAnnouncements(5000); });
+
+    // The admin board lists a student once hub.js has sent their class with the coins, which used to happen only when
+    // the student opened the Hub. On the owner's school that sync now also runs once a day by itself, after the page settled.
+    if (window.top === window && location.hostname === "dbh.smartschool.be") setTimeout(syncClassDaily, 8000);
 
     // Read once so the first calculator click inside the 24h window paints
     // the stored result without a spinner.

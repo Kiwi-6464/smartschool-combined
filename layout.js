@@ -288,6 +288,10 @@
       // Every `.ssc-anim …` rule in themes.css keys off this.
       if (settings && settings.performanceMode) body.classList.remove("ssc-anim");
       else body.classList.add("ssc-anim");
+      // Backdrop blur is the most expensive paint here (every tile and menu re-blurs on scroll); performance mode
+      // and small machines (4 cores or 4 GB or less, the same test as the live background) go without it.
+      var weak = (navigator.deviceMemory && navigator.deviceMemory <= 4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4);
+      root.classList.toggle("ssc-lite", !!((settings && settings.performanceMode) || weak));
       if (settings && settings.topbarTransparent) body.classList.add("ssc-topbar-transparent");
       else body.classList.remove("ssc-topbar-transparent");
     }

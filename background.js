@@ -172,9 +172,10 @@ function refreshAuth(saved) {
 }
 
 /** Resolves { uid, idToken } or null (sign-in unavailable right now). */
-function authToken() {
-  if (authCache && authCache.expiresAt - Date.now() > 60000) return Promise.resolve(authCache);
-  if (Date.now() < authRetryAt) return Promise.resolve(null);
+/** `force`: ignore the cached token and the 5-minute pause, and get a new one (the server refused the old one). */
+function authToken(force) {
+  if (!force && authCache && authCache.expiresAt - Date.now() > 60000) return Promise.resolve(authCache);
+  if (!force && Date.now() < authRetryAt) return Promise.resolve(null);
   if (authPending) return authPending;
 
   authPending = new Promise(function (resolve) {
@@ -183,7 +184,7 @@ function authToken() {
     });
   })
     .then(function (saved) {
-      if (saved && saved.idToken && saved.expiresAt - Date.now() > 60000) return saved;
+      if (!force && saved && saved.idToken && saved.expiresAt - Date.now() > 60000) return saved;
       if (saved && saved.refreshToken) {
         return refreshAuth(saved).catch(function (e) {
           if (e.dead) return signUpAnonymous();
@@ -218,7 +219,14 @@ function rtdbUrl(path, auth) {
 
 function rtdbRequest(method, path, body) {
   return authToken().then(function (auth) {
-    return rtdbFetch(method, path, body, auth);
+    return rtdbFetch(method, path, body, auth).then(function (res) {
+      // 401: the token expired or was revoked, or an earlier sign-in failed and we asked without one. Sign in again once and retry
+      // (a 401 means nothing was written, so a retry is safe); a real "not allowed" simply comes back as 401 a second time.
+      if (res.status !== 401) return res;
+      return authToken(true).then(function (fresh) {
+        return fresh && (!auth || fresh.idToken !== auth.idToken) ? rtdbFetch(method, path, body, fresh) : res;
+      });
+    });
   });
 }
 
@@ -587,7 +595,8 @@ STATE_KINDS.economy = {
   required: "updatedAt",
   numbers: ["coins", "peak", "barn", "toys", "fert", "updatedAt", "adminSetAt", "unlimited", "credit"],
   // authUid: the anonymous Firebase account that owns the balance; only that account (or an admin) may change it (see database.rules.json).
-  strings: { authUid: /^[A-Za-z0-9_-]{0,64}$/ },
+  // cls / name: the student's class and display name, so the admin board can list every class (not only the league classes).
+  strings: { authUid: /^[A-Za-z0-9_-]{0,64}$/, cls: /^[^.$#\[\]\/\u0000-\u001f]{0,40}$/, name: /^[^\u0000-\u001f]{0,40}$/ },
 };
 // The farm game: one JSON string per user (the game keeps its own shape, the string is capped).
 STATE_KINDS.farm = {
@@ -598,6 +607,14 @@ STATE_KINDS.farm = {
 };
 // A second animal (a cat and a dog can live on the farm together): same shape, its own node.
 STATE_KINDS.pet2 = Object.assign({}, STATE_KINDS.pet, { node: "pets2" });
+
+// The owner's school on Smartschool (Don Bosco Halle). Only balances saved from a page of this school keep the class and display name
+// (for the admin board); for every other school both are emptied, so nothing about them is stored. The school itself is never stored.
+var OWN_SCHOOL_HOST = "dbh.smartschool.be";
+/** True when the message came from a page of the owner's school. Chrome fills in sender.url itself, a page cannot fake it. */
+function fromOwnSchool(sender) {
+  try { return new URL((sender && sender.url) || (sender && sender.tab && sender.tab.url) || "").hostname === OWN_SCHOOL_HOST; } catch (e) { return false; }
+}
 
 function cleanState(kind, value) {
   var spec = STATE_KINDS[kind];
@@ -639,6 +656,8 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
       sendResponse({ ok: false, error: "bad_state" });
       return;
     }
+    // another school: no class, no name (the owner's own corrections from the admin board keep what is there)
+    if (msg.kind === "economy" && msg.keepOwner !== true && !fromOwnSchool(sender)) { clean.cls = ""; clean.name = ""; }
     // A balance belongs to the anonymous account that saves it. Only the admin board (keepOwner) may write somebody else's balance and
     // leaves the owner as it was; the database rules refuse anybody else who tries that.
     // plants, pets and farms are owned the same way (rules: records without an owner stay open for older versions until their owner saves once).
@@ -670,9 +689,38 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     Object.keys(data).slice(0, 5000).forEach(function (id) {
       var v = data[id];
       if (!STATE_USER_RX.test(id) || !v || typeof v !== "object") return;
-      out[id] = { coins: Number(v.coins) || 0, peak: Number(v.peak) || 0, unlimited: v.unlimited ? 1 : 0, updatedAt: Number(v.updatedAt) || 0 };
+      out[id] = { coins: Number(v.coins) || 0, peak: Number(v.peak) || 0, unlimited: v.unlimited ? 1 : 0, updatedAt: Number(v.updatedAt) || 0,
+        cls: typeof v.cls === "string" ? v.cls.slice(0, 40) : "", name: typeof v.name === "string" ? v.name.slice(0, 40) : "" };
     });
     return { ok: true, items: out };
+  }).then(sendResponse, function () { sendResponse({ ok: false, error: "network" }); });
+  return true;
+});
+
+/*
+ * Admin: every class we know of, for the class picker of the admin board: the classes in the economy records (each student's own
+ * class, sent with the balance) and the league classes. Reading all economies is admin-only in the rules, so this fails for others.
+ */
+chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
+  if (!msg || msg.type !== "ssc:adminClasses") return;
+  var leagues = authToken().then(function (auth) {
+    var u = rtdbUrl(["leagues"], auth);
+    return fetch(u + (u.indexOf("?") < 0 ? "?" : "&") + "shallow=true").then(function (r) { return r.ok ? r.json() : null; });
+  }).catch(function () { return null; });
+  Promise.all([rtdbRequest("GET", ["economies"]), leagues]).then(function (r) {
+    if (!r[0].ok) return { ok: false, error: "http", status: r[0].status };
+    var byClass = {}, eco = r[0].data && typeof r[0].data === "object" ? r[0].data : {};
+    function add(name) {
+      name = String(name || "").trim().slice(0, 40);
+      if (!validClassName(name)) return null;
+      return (byClass[name] = byClass[name] || { name: name, students: 0, league: false });
+    }
+    // other schools (and students on an older version) send no class: one group "Klas onbekend", so the owner can still reach every balance
+    var total = 0, withCls = 0;
+    Object.keys(eco).forEach(function (id) { var v = eco[id]; if (!v || typeof v !== "object") return; total++; if (add(v.cls)) withCls++; var k = add(v.cls) || add("Klas onbekend"); if (k) k.students++; });
+    Object.keys(r[1] && typeof r[1] === "object" ? r[1] : {}).forEach(function (name) { var k = add(name); if (k) k.league = true; });
+    // counts for the admin's status line: how many balances exist, how many carry a class
+    return { ok: true, classes: Object.keys(byClass).map(function (k) { return byClass[k]; }), total: total, withCls: withCls };
   }).then(sendResponse, function () { sendResponse({ ok: false, error: "network" }); });
   return true;
 });
@@ -976,7 +1024,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
  * same isolated world as the manifest's content scripts. Only these files;
  * anything else in the message is refused.
  */
-var INJECTABLE = ["fifa-card.js", "backdrop.js", "cutscene.js", "tunnel.js", "cutscene-styles.js", "league.js", "team.js", "ti84.js", "widget-games.js", "widget-3d.js", "widgets.js", "widget-system.js", "hub-games.js", "hub-geometry.js", "hub-poker.js", "hub-arcade3.js", "puzzles/kit.js", "puzzles/words.js", "puzzles/wordle.js", "puzzles/krillion-data.js", "puzzles/krillion.js", "puzzles/world.js", "puzzles/farflung-data.js", "puzzles/farflung.js", "puzzles/perceptle.js", "puzzles/fermi-data.js", "puzzles/fermi.js", "hub.js", "farm/assets/atlas.js", "farm/assets/masks.js", "farm/data.js", "farm/css.js", "farm/game.js", "hub-farm.js", "chess-engine.js", "chess-bot.js", "hub-chess.js", "welcome.js", "admin.js", "announce.js", "forum.js"];
+var INJECTABLE = ["fifa-card.js", "backdrop.js", "cutscene.js", "tunnel.js", "cutscene-styles.js", "league.js", "team.js", "ti84.js", "widget-games.js", "widget-3d.js", "widgets.js", "widget-system.js", "hub-games.js", "hub-geometry.js", "hub-poker.js", "arcade-art.js", "hub-arcade3.js", "vendor/three.min.js", "arcade-models.js", "hub-arcade3d.js", "puzzles/kit.js", "puzzles/words.js", "puzzles/wordle.js", "hub.js", "farm/assets/atlas.js", "farm/assets/masks.js", "farm/data.js", "farm/css.js", "farm/game.js", "hub-farm.js", "chess-engine.js", "chess-bot.js", "hub-chess.js", "welcome.js", "settings-window.js", "admin.js", "announce.js", "forum.js"];
 
 chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   if (!msg || msg.type !== "ssc:inject") return;

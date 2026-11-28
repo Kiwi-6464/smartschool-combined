@@ -1,5 +1,100 @@
 # Changelog
 
+## 7.0.0
+- Cube Dash: achter de levelkeuze zie je nu het level zelf, het begin zoals je het ziet als je op Spelen klikt (bij Zwaartekracht de rode portal, de spike en de blauwe portal), in de kleuren en achtergrond van dat level, met de kubus klaar aan de start
+- Cube Dash: de levelkaart en de knoppen staan bovenaan, zodat het level eronder goed zichtbaar is
+- Arcade: Krillion, Farflung, Perceptle en Fermi zijn uit de Arcade gehaald en gearchiveerd; Wordle blijft
+
+## 6.4.10
+- Beheer: leerlingen van Don Bosco Halle komen nu met hun klas in het beheer zonder dat ze eerst de Hub moeten openen (één keer per dag, op de achtergrond)
+
+## 6.4.9
+- Sneller: het instellingenvenster (ruim 100 KB) wordt pas geladen als je op het tandwiel klikt, niet meer op elke Smartschool-pagina
+- Sneller: in prestatiemodus en op kleine toestellen (4 kernen of 4 GB of minder) valt de wazige glaslaag achter tegels en menu's weg, wat het meeste tekenwerk kostte
+
+## 6.4.8
+- Beheer: een leerling van Don Bosco Halle verschijnt nu meteen in het beheer, ook voor hij munten verdient (met de startmunten), en een klas die eerst niet bekend was wordt alsnog meegestuurd zodra ze bekend is
+- Beheer: onder de klassen staat hoeveel leerlingen munten hebben, met en zonder klas; als de klassenlijst niet laadt, staat dat er ook
+- Perceptle: een levend startscherm met een oog dat je muis volgt en de vier tests als kaartjes met je beste score per test
+- Perceptle: elke test heeft een eigen kleur en een eigen getekend icoon, de score telt op met een lettercijfer, en de uitslag toont je cijfer in een ring die volloopt
+- Krillion: meer leven in de zee: scholen vissen, af en toe een walvis in de schemerzone, inktvissen in de diepte en lichtgevende stipjes onder 700 meter
+- Farflung: op het startscherm vliegt een vliegtuigje een route tussen twee spelden
+
+## 6.4.7
+- Fladderuil: het gras onderaan loopt nu over de volle breedte, ook in een breed venster of op volledig scherm
+- Fladderuil: buizen schuiven links rustig uit beeld in plaats van plots te verdwijnen
+- Nieuwe covers voor Fladderuil (een pixel-uil boven groene heuvels) en Oversteek (eigen blokletters met een 3D-vos)
+- Oversteek: startscherm met het OVERSTEEK-logo boven de 3D-wereld en een vos die naar je kijkt; na precies 5 rijen gras komt de eerste weg; de camera staat iets hoger
+- Oversteek: op een boomstam blijf je staan waar je landt; je telt mee op het veiligste vakje van de stam, en wie zijwaarts van het uiteinde springt, valt in het water
+- Beheer: alleen leerlingen van Don Bosco Halle sturen hun klas en naam mee met hun munten; voor andere scholen blijven die leeg en wordt er niets over de school opgeslagen
+- Beheer: een rij klassen onder de klaskeuze om met één klik te wisselen; leerlingen zonder klas staan onder Onbekend
+- Zonder gekozen thema blijft de inlogpagina van Smartschool zoals ze is, met de foto van de school
+- De knop Doneer heeft dezelfde kleur en dikte als de rest van de bovenbalk, met een zachte rand en een klein hartje
+
+## 6.4.6
+- Oversteek: de wereld wisselt af in gebieden: eerst platteland, daarna riviergebieden (vooral water), korte stadsstukken van 14 tot 22 rijen en weer platteland, telkens in een andere volgorde; nooit twee steden na elkaar
+- Oversteek: in de stad alleen nog de gedetailleerde winkels, appartementen en huizen uit Kenney's City Kits (CC0), elk in een eigen zachte kleur; de donkere torens zijn weg en er staan veel minder bloembakken
+
+## 6.4.5
+- Oversteek: het platteland is terug zoals voorheen, met bomen naast het veld en zonder huizen
+- Oversteek: vanaf rij 45 kom je in de stad (en daarna om de 45 rijen afwisselend): wegen van twee tot vijf rijstroken naast elkaar, spoorlijnen, geen rivieren, stoepen van twee rijen diep met bloembakken als obstakels, en langs beide kanten winkels, flats en torens uit Kenney's City Kit Commercial (CC0)
+
+## 6.4.4
+- Oversteek: huizen met tuinen en dennenbomen uit Kenney's City Kit Suburban (CC0) naast het speelveld, winkels en flats uit City Kit Commercial (CC0) langs de wegen
+- Oversteek: de bomen op het veld zijn nu ook Kenney-bomen; zonder modellen valt het spel terug op de blokbomen
+
+## 6.4.3
+- Cube Dash: elk level een eigen achtergrond die trager meeschuift en op de beat pulseert: grote vierkanten, lichtbundels met ringen, honingraat, skyline, neon met gestreepte zon, en voor Chaos een demon-stijl met draaiende zaagbladen, hangende kettingen, rode gloed en opstijgende vonken
+- Cube Dash: Chaos heeft nu donkerrode demon-kleuren; levels uit de editor houden de zes vertrouwde kleuren zodat oudere versies ze blijven lezen
+- Oversteek: echte 3D-auto's, taxi's, politiewagens, busjes, vrachtwagens, bestelwagens en vuilniswagens uit Kenney's Car Kit (CC0), en een vos uit Kenney's Cube Pets (CC0) als speler
+- Oversteek: auto's zijn 1,4 vak lang en vrachtwagens 1,8 vak, net zo lang als de modellen
+- Fladderuil: achtergrond uit Kenney's Background Elements (CC0): lucht met zon, wolken in twee lagen, heuvels en een dorp met huizen, bomen, struiken en hekken, elk op een eigen snelheid
+
+## 6.4.2
+- Cube Dash: portalen staan nu op de hoogte waar je er echt doorgaat (in een gang in het midden, ondersteboven aan het plafond, anders net boven de grond); vroeger stonden ze altijd op dezelfde hoogte
+- Cube Dash: orbs werken ook als je de knop al ingedrukt houdt (zolang die druk nog geen sprong gaf), met een iets ruimere raakzone
+- Cube Dash: het levelmenu heeft een levende achtergrond: de grond van het gekozen level schuift voorbij en een kubus springt over de stekels
+- Oversteek: nieuwe automodellen met bumpers, ramen rondom, wielen met naven, voor- en achterlichten en een taxibord; vrachtwagens met grille en een streep op de oplegger
+
+## 6.4.1
+- Fladderuil: terug naar 2D met groene buizen (met rand en glans) in plaats van potloden, en een geschilderde achtergrond in lagen die elk op hun eigen snelheid doorschuiven: lucht met zon en heuvels, wolken, school met klokkentoren, huizen, bomen en een haag met hekje
+- Oversteek: boomstammen werken nu vast: je landt op het dichtste vak van de stam als je midden er minder dan 0,3 vak naast zit, en opzij op een stam gaat precies één vak
+- Oversteek: vaste schuine camera van linksvoor die alleen vooruit meeschuift
+
+## 6.4.0
+- Arcade: Fladderuil en Oversteek nu in echt 3D (three.js), met eigen 3D-modellen: uil, potloden, school en bomen; egel, blokbomen, auto's, vrachtwagens, boomstammen, waterlelies en treinen met schaduwen
+- Arcade: zonder WebGL blijven de gewone 2D-versies werken
+- Nieuwe bibliotheek: three.js 0.158.0 (MIT) in vendor/, met licentiebestand
+- Oversteek: rijstroken lopen verder door buiten beeld, zodat auto's en stammen niet zichtbaar omspringen; Fladderuil: potloden verschijnen buiten beeld
+
+## 6.3.9
+- Arcade: geluid in Fladderuil en Oversteek (fladderen, punt, botsing, hup, plons, overwegbel), met een knop om het uit te zetten die onthouden wordt
+- Hub: nieuwe cover voor Oversteek in de blokjesstijl van het spel
+
+## 6.3.8
+- Oversteek: nieuwe blokjes-3D-look (egel, bomen, auto's, vrachtwagens, treinen met knipperlicht), veersprong met squash, botsen tegen bomen, eigen doodsanimaties en schudden
+- Oversteek: snel doortikken kan een rivier niet meer overslaan; geen invoerwachtrij meer, een nieuwe tik landt eerst de vorige sprong
+- Fladderuil: uil kantelt traag omhoog en snel omlaag, score springt op bij elk punt, flits en schok bij een botsing, bronzen, zilveren en gouden veer
+
+## 6.3.7
+- Farflung: landsgrenzen altijd zichtbaar (ook volledig uitgezoomd) en de kaart is scherp in rust, niet meer wazig
+- Arcade: nieuw spel Fladderuil, tik om een uil tussen potloden door te laten vliegen
+- Arcade: nieuw spel Oversteek, laat een egel over wegen, rivieren en sporen huppen voor de rand je inhaalt
+
+## 6.3.6
+- Beheer: leerlingen die nog geen klas doorgaven (oudere versie) staan onder Klas onbekend, zodat je elk saldo meteen kunt beheren
+
+## 6.3.5
+- Beheer: keuzelijst met alle klassen in plaats van een tekstvak, gesorteerd op relevantie (jouw klas, jouw klasgroep, zelfde jaar, zelfde richting, de rest) met het aantal leerlingen en of er een league is; kiezen laadt de klas meteen
+- Beheer: klassen zonder league tonen hun leerlingen uit de muntensaldo's (munten en oneindig aanpasbaar); strafpunten blijven league-only
+- Muntensaldo: de klas en weergavenaam van de leerling gaan mee, zodat de beheerder alle klassen ziet (PRIVACY.md en privacy-policy.html bijgewerkt)
+
+## 6.3.4
+- Krillion: nieuw krill-model (gebogen rug, staartwaaier, groot oog, lange voelsprieten) met pootjes die zwemmen, sneller tijdens het zinken; ook op de Arcade-cover
+- Perceptle: de tempo-test (de beat) is weg; het spel heeft nu vier tests (tellen, baan, hoek, breuk) en een cover met vier icoontjes
+- Forum: na een mislukte lading staat de reden er met een knop Opnieuw proberen, in plaats van eeuwig Laden
+- Database: een geweigerde aanvraag (401) meldt zich één keer opnieuw aan en probeert het dan nog eens; een mislukte aanmelding blokkeert het forum, de league en de rest niet meer vijf minuten
+
 ## 6.3.3
 - Farflung: kaart opnieuw getekend zonder lag (één pad voor alle land, een gecachte laag die bij slepen en zoomen alleen verschuift; 40 zooms van ~20 s naar ~1 s)
 - Farflung: niet meer uitgerekt (geen 1 px-canvas als de kaart nog niet zichtbaar is) en geen strepen meer door Rusland en Fiji over de datumgrens

@@ -282,7 +282,15 @@
       if (grow > av) { grow = Math.floor(av); coins = syncBase.coins + grow; }
       credit = Math.floor(av - grow);
     }
-    return { coins: coins, peak: arcade.peak, barn: arcade.barn, toys: arcade.toys, fert: arcade.fert, updatedAt: arcade.updatedAt, adminSetAt: arcade.adminSetAt, unlimited: arcade.unlimited, credit: credit };
+    sentWho = myClass + "|" + myName();
+    return { coins: coins, peak: arcade.peak, barn: arcade.barn, toys: arcade.toys, fert: arcade.fert, updatedAt: arcade.updatedAt, adminSetAt: arcade.adminSetAt, unlimited: arcade.unlimited, credit: credit,
+      cls: myClass, name: myName() };
+  }
+  // The class and name go with the balance, so the owner's admin board can show every class. Cleaned to what the database accepts.
+  var myClass = "", sentWho = null;
+  function myName() {
+    var node = document.querySelector(".js-btn-profile .hlp-vert-box span");
+    return ((node && (node.getAttribute("data-ssc-orig-name") || node.textContent)) || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40);
   }
 
   /** True when the server copy was changed by an admin after this device last saw it. */
@@ -306,8 +314,14 @@
     });
   }
 
+  // Only students of the owner's school are listed in the admin board (background.js empties class and name for other schools too).
+  var OWN_SCHOOL = typeof location !== "undefined" && location.hostname === "dbh.smartschool.be";
   function loadArcade() {
     if (!arcadeLoaded) {
+      // the class is looked up next to the coins (never waited for: the lobby and the games wait on loadArcade)
+      var classKnown = typeof window.sscClassAccess === "function"
+        ? Promise.resolve(window.sscClassAccess()).then(function (a) { myClass = String((a && a.className) || "").replace(/[.$#\[\]\/\u0000-\u001f]/g, "").trim().slice(0, 40); }, function () {})
+        : Promise.resolve();
       arcadeLoaded = userKeySuffix().then(function (uid) {
         economyUid = uid;
         arcadeKey = ARCADE_KEY + "_" + uid;
@@ -331,6 +345,22 @@
           } else if (reply && reply.ok && arcade.updatedAt) {
             pushEconomy();
           }
+          if (!reply || !reply.ok) return;
+          // once the class is known (students of the owner's school only): make sure the admin board lists this student
+          classKnown.then(function () {
+            if (!OWN_SCHOOL || !myClass) return;
+            var me = myClass + "|" + myName();
+            if (!server && !arcade.updatedAt) {
+              // a new student who never played: nothing here and nothing online, so a starting balance is stored.
+              // Never done when either side has coins (that would overwrite them).
+              arcade.updatedAt = Date.now();
+              storageSet(arcadeKey, snapshot());
+              pushEconomy();
+            } else if (sentWho !== me && (!server || (server.cls || "") + "|" + (server.name || "") !== me)) {
+              // the online copy (or what was just sent before the class was known) misses the class or name: send it along
+              pushEconomy();
+            }
+          });
         });
       }).catch(function (e) {
         // never leave a rejected promise behind: the lobby and every game wait on it; the next open tries again
@@ -1265,11 +1295,9 @@
     { id: "dino", name: "Dino", tag: "Ren, spring en duik onder de vogels.", kind: "hub", module: "arcade3", full: true, unit: "punten", c: "var(--hb-green)" },
     { id: "blocks", name: "Blokken", tag: "Schuif en draai, maak rijen vol.", kind: "hub", module: "arcade3", full: true, unit: "punten", c: "var(--hb-orange)" },
     { id: "sweeper", name: "Mijnenveger", tag: "Een cijfer telt de mijnen eromheen. Open de rest.", kind: "hub", module: "arcade3", full: true, unit: "punten", c: "var(--hb-blue)" },
+    { id: "fladder", name: "Fladderuil", tag: "Tik om te fladderen. Vlieg tussen de buizen door.", kind: "hub", module: "arcade3", full: true, unit: "punten", c: "var(--hb-gold)" },
+    { id: "oversteek", name: "Oversteek", tag: "Hup over wegen, rivieren en sporen. Niet blijven staan!", kind: "hub", module: "arcade3d", full: true, unit: "punten", c: "var(--hb-green)" },
     { id: "wordle", name: "Wordle", tag: "Raad het woord van 5 letters in 6 pogingen.", kind: "hub", module: "pz-wordle", full: true, unit: "punten", c: "var(--hb-green)" },
-    { id: "krillion", name: "Krillion", tag: "Duik de diepte in: hoe zeldzamer je antwoord, hoe dieper.", kind: "hub", module: "pz-krillion", full: true, unit: "punten", c: "var(--hb-blue)" },
-    { id: "farflung", name: "Farflung", tag: "Prik landen op een oude kaart. Zeldzaam = verder.", kind: "hub", module: "pz-farflung", full: true, unit: "km", c: "var(--hb-orange)" },
-    { id: "perceptle", name: "Perceptle", tag: "Vijf tests voor je ogen en je gevoel voor tijd.", kind: "hub", module: "pz-perceptle", full: true, unit: "punten", c: "var(--hb-acc)" },
-    { id: "fermi", name: "Fermi", tag: "Hoeveel? Ongeveer. Schat zonder op te zoeken.", kind: "hub", module: "pz-fermi", full: true, unit: "punten", c: "var(--hb-orange)" },
   ];
 
   /**
@@ -1413,6 +1441,63 @@
         '<g class="ga-card" style="--r:0deg">' + px(DINO, 22, 53, 3, "#2b3340") + R(43, 56, 2, 2, "#f4f6f9") + "</g>" +
         '<text x="194" y="11" text-anchor="end" font-size="7" font-weight="700" fill="#2b3340" font-family="ui-monospace, Consolas, monospace">HI 00980  00420</text>');
     }
+    if (id === "fladder") {
+      // pixel look: a soft green sky, stepped hills, a faint town, bushy grass and a big pixel owl (own bitmap) mid-flight
+      var fp = function (rows, ox, oy, sz, pal) {
+        var o = "";
+        rows.forEach(function (row, y) { row.split("").forEach(function (k, x) { if (pal[k]) o += R(ox + x * sz, oy + y * sz, sz + 0.05, sz + 0.05, pal[k]); }); });
+        return o;
+      };
+      var OWL = ["..k..........k..", ".ktk........ktk.", ".kbtkkkkkkkktbk.", ".kbbbbbbbbbbbbk.", "kbbkkkkbbkkkkbbk", "kbkwwwwkkwwwwkbk", "kbkwwppkkwwppkbk", "kbkwwppkkwwppkbk", "kbbkkkkookkkkbbk", "kddblbkookblbddk", "kddllllllllllddk", ".kdlllllllllldk.", ".kkllllllllllkk.", "..kkbllllllbkk..", "...kkfkkkkfkk..."];
+      var fl = R(0, 0, 200, 112, "url(#gaFl)"), fx;
+      for (fx = 0; fx < 200; fx += 8) fl += R(fx, 34 + Math.round(10 * Math.sin(fx / 23) + 6 * Math.sin(fx / 9)) - 0, 8, 80, "#b4ecc4");
+      for (fx = 0; fx < 200; fx += 8) fl += R(fx, 58 + Math.round(8 * Math.sin(fx / 17 + 2) + 4 * Math.sin(fx / 7)), 8, 60, "#97e0ab");
+      [[10, 62, 16, 22], [30, 70, 12, 14], [140, 60, 18, 24], [162, 68, 14, 16], [182, 64, 12, 20]].forEach(function (b) {
+        fl += R(b[0], b[1], b[2], b[3] + 30, "#84d39a");
+        for (var wy = b[1] + 4; wy < b[1] + b[3]; wy += 6) fl += R(b[0] + 3, wy, 3, 3, "#a6e6b8") + R(b[0] + b[2] - 6, wy, 3, 3, "#a6e6b8");
+      });
+      for (fx = 0; fx < 200; fx += 6) fl += R(fx, 90 + (Math.round(fx / 6) % 3 === 1 ? -4 : Math.round(fx / 6) % 3 === 2 ? -2 : 0), 6, 30, "#4cc46a");
+      for (fx = 0; fx < 200; fx += 6) fl += R(fx, 101 + (Math.round(fx / 6) % 2 ? -3 : 0), 6, 20, "#3aae58");
+      var pal = { k: "#3a2a22", b: "#9a6438", d: "#7a4a28", t: "#6b4325", l: "#f3dcb4", w: "#ffffff", p: "#2a2030", o: "#f7a51e", f: "#f7a51e" };
+      var shade = {}; Object.keys(pal).forEach(function (k) { shade[k] = "rgba(20,60,30,.22)"; });
+      fl += fp(OWL, 67, 26, 4.4, shade);
+      fl += '<g class="ga-card" style="--r:-6deg">' + fp(OWL, 63, 21, 4.4, pal) + "</g>";
+      return svg(grad("gaFl", "#d2f5e2", "#8fdcaa"), fl);
+    }
+    if (id === "oversteek") {
+      // a chunky pixel title (own 5x7 letters, the same as the in-game start screen) over a blocky 3D fox, on light blue
+      var PXF = {
+        O: ["01110", "10001", "10001", "10001", "10001", "10001", "01110"], V: ["10001", "10001", "10001", "10001", "10001", "01010", "00100"],
+        E: ["11111", "10000", "10000", "11110", "10000", "10000", "11111"], R: ["11110", "10001", "10001", "11110", "10100", "10010", "10001"],
+        S: ["01111", "10000", "10000", "01110", "00001", "00001", "11110"], T: ["11111", "00100", "00100", "00100", "00100", "00100", "00100"],
+        K: ["10001", "10010", "10100", "11000", "10100", "10010", "10001"],
+      };
+      var cell = 3.3, tx0 = 100 - (53 * cell) / 2, ty0 = 12, d = "";
+      "OVERSTEEK".split("").forEach(function (ch, i) {
+        PXF[ch].forEach(function (row, r) { row.split("").forEach(function (b, k) { if (b === "1") d += "M" + (tx0 + (i * 6 + k) * cell).toFixed(1) + " " + (ty0 + r * cell).toFixed(1) + "h" + cell + "v" + cell + "h-" + cell + "z"; }); });
+      });
+      var logo = '<g transform="rotate(-6 100 24)">';
+      for (var dd = 4; dd >= 1; dd--) logo += '<path d="' + d + '" fill="#16213a" stroke="#16213a" stroke-width="2" transform="translate(' + dd * 0.8 + " " + dd * 0.8 + ')"/>';
+      logo += '<path d="' + d + '" fill="#fff" stroke="#16213a" stroke-width="2" paint-order="stroke"/></g>';
+      // the fox from blocks in an isometric view: [x, y, z, w, h, d, top, left, right], drawn back to front
+      var iso = function (x, y, z, w, hh, dz, top, lf, rt) {
+        var S = 1.8, ox = 100, oy = 91, P = function (a, b, c) { return (ox + (a - c) * 0.866 * S).toFixed(1) + "," + (oy + (a + c) * 0.5 * S - b * S).toFixed(1); };
+        var poly = function (pts, f) { return '<polygon points="' + pts.join(" ") + '" fill="' + f + '"/>'; };
+        return poly([P(x, y + hh, z), P(x + w, y + hh, z), P(x + w, y + hh, z + dz), P(x, y + hh, z + dz)], top) +
+          poly([P(x + w, y, z), P(x + w, y + hh, z), P(x + w, y + hh, z + dz), P(x + w, y, z + dz)], rt) +
+          poly([P(x, y, z + dz), P(x + w, y, z + dz), P(x + w, y + hh, z + dz), P(x, y + hh, z + dz)], lf);
+      };
+      var OR = ["#ffab66", "#f5893d", "#cf6a26"], WH = ["#ffffff", "#f1f1f4", "#d9dae2"], DK = ["#4a3a33", "#3a2a22", "#2a1d17"];
+      var fox = '<ellipse cx="100" cy="94" rx="23" ry="6" fill="rgba(10,40,70,.18)"/>';
+      fox += iso(4, 6, -9, 5, 5, 4, WH[0], WH[1], WH[2]) + iso(4, 6, -5, 5, 5, 5, OR[0], OR[1], OR[2]);
+      fox += iso(1, 0, 1, 3, 3, 3, DK[0], DK[1], DK[2]) + iso(9, 0, 1, 3, 3, 3, DK[0], DK[1], DK[2]);
+      fox += iso(0, 3, 0, 13, 9, 11, OR[0], OR[1], OR[2]) + iso(1, 0, 8, 3, 3, 3, DK[0], DK[1], DK[2]) + iso(9, 0, 8, 3, 3, 3, DK[0], DK[1], DK[2]);
+      fox += iso(3, 4, 10.6, 7, 6, 0.8, WH[0], WH[1], WH[2]);
+      fox += iso(1, 12, 3, 11, 9, 9, OR[0], OR[1], OR[2]) + iso(1.5, 21, 4, 3, 3.5, 3, OR[1], OR[2], DK[1]) + iso(8.5, 21, 4, 3, 3.5, 3, OR[1], OR[2], DK[1]);
+      fox += iso(3, 12, 12, 7, 4, 3, WH[0], WH[1], WH[2]) + iso(5.5, 15, 14.6, 2, 1.4, 0.6, DK[0], DK[1], DK[2]);
+      fox += iso(2, 17, 11.9, 1.6, 1.8, 0.3, DK[0], DK[1], DK[2]) + iso(9, 17, 11.9, 1.6, 1.8, 0.3, DK[0], DK[1], DK[2]);
+      return svg(grad("gaOs", "#8fe0f7", "#5cc6ea"), R(0, 0, 200, 112, "url(#gaOs)") + '<g class="ga-card" style="--r:0deg">' + fox + "</g>" + logo);
+    }
     if (id === "sweeper") {
       // a field mid-game: opened area with numbers, raised closed tiles, two flags
       var map = ["1hhhhhhhhh", "21hhfhhhhh", ".2hhh1112h", ".1121.0.1h", "....0.0.1f", ".........."], ms = R(0, 0, 200, 112, "#e9edf4");
@@ -1464,54 +1549,6 @@
       return svg("", R(0, 0, 200, 112, "#f7f7f7") + R(0, 0, 200, 14, "#fff") + '<line x1="0" y1="14" x2="200" y2="14" stroke="#d3d6da"/>' +
         '<text x="100" y="11" font-size="10" font-weight="700" fill="#1a1a1b" text-anchor="middle" font-family="Georgia, serif">Wordle</text>' + wt +
         R(52, 92, 96, 9, "#d3d6da", ' rx="2"') + R(58, 103, 84, 6, "#d3d6da", ' rx="2"'));
-    }
-    if (id === "krillion") {
-      var px = "", kr = ["....rrrr...", "..rrrrrrrr.", ".rrrrrrrrkr", "rrRrrrrrrrr", "r..r.r.r.r.", "..r.r.r.r.."], kc = { r: "#e8434b", R: "#ff8a8f", k: "#111" };
-      kr.forEach(function (row, r) { row.split("").forEach(function (ch, c) { if (kc[ch]) px += R(84 + c * 3, 66 + r * 3, 3, 3, kc[ch]); }); });
-      [[40, 90], [150, 80], [120, 100], [60, 60], [170, 58]].forEach(function (b) { px += R(b[0], b[1], 2, 2, "#cfefff", ' opacity=".5"'); });
-      var title = '<g font-family="Courier New, monospace" font-weight="700" font-size="21" text-anchor="middle" letter-spacing="2">' +
-        '<text x="98" y="29" fill="#ff3c5a" opacity=".85">KRILLION</text><text x="102" y="29" fill="#28dcff" opacity=".85">KRILLION</text><text x="100" y="29" fill="#fff">KRILLION</text></g>';
-      return svg(grad("ga-kr", "#3a96d6", "#071233"), R(0, 0, 200, 40, "#9fd8ff") + R(0, 40, 200, 72, "url(#ga-kr)") + R(0, 40, 200, 2, "#cfeeff") +
-        R(14, 12, 18, 5, "#fff") + R(18, 9, 9, 3, "#fff") + R(160, 16, 16, 4, "#fff") + title +
-        R(88, 33, 26, 4, "#5a3a22") + R(91, 37, 20, 3, "#5a3a22") + R(100, 22, 2, 11, "#6b4a2b") + R(102, 23, 6, 4, "#e8434b") + px +
-        '<g opacity=".35" fill="#cfefff"><path d="M30 42 L40 42 L70 112 L56 112 Z"/><path d="M120 42 L128 42 L150 112 L138 112 Z"/></g>');
-    }
-    if (id === "farflung") {
-      return svg("", R(0, 0, 200, 112, "#5c3a1e") + R(6, 6, 188, 100, "#a3bfcb", ' stroke="#2e1a0c" stroke-width="2"') + R(6, 6, 10, 100, "#eadbb6") + R(6, 96, 188, 10, "#eadbb6") +
-        '<g stroke="rgba(232,236,226,.8)" stroke-width="1" fill="none"><path d="M20 30 C40 18, 70 22, 78 40 S 60 80, 36 84 S 10 50, 20 30Z" transform="scale(1.06) translate(-3 -3)"/><path d="M104 20 C140 12, 180 26, 176 50 S 150 92, 118 88 S 96 40, 104 20Z" transform="scale(1.04) translate(-4 -2)"/></g>' +
-        '<g fill="#efe0b9" stroke="#4a3420" stroke-width="1.6"><path d="M20 30 C40 18, 70 22, 78 40 S 60 80, 36 84 S 10 50, 20 30Z"/><path d="M104 20 C140 12, 180 26, 176 50 S 150 92, 118 88 S 96 40, 104 20Z"/><path d="M120 40 L140 36 L150 52 L132 62 Z" fill="#cfe0a8" stroke="#2f6a2a" stroke-width="1.6"/><circle cx="90" cy="70" r="2.5"/></g>' +
-        '<path d="M30 76 C 50 70, 70 90, 96 70 S 120 50, 136 48" fill="none" stroke="#b5412c" stroke-width="1.4" stroke-dasharray="1 3" stroke-linecap="round"/>' +
-        '<path d="M136 48 C135 45 131 43 131 38 A5 5 0 0 1 141 38 C141 43 137 45 136 48Z" fill="#c8321e" stroke="#3b2414"/><circle cx="136" cy="38" r="1.8" fill="#fff7e8"/><path d="M16 48H136V96" fill="none" stroke="#c8321e" stroke-width=".8" stroke-dasharray="2 2"/>' +
-        '<g transform="translate(176 88)"><circle r="9" fill="#efe3c6" stroke="#6b5236"/><path d="M0 -8 L2.5 0 L0 8 L-2.5 0Z" fill="#3b2a1a"/><path d="M0 -8 L2.5 0 L-2.5 0Z" fill="#b5412c"/></g>' +
-        '<text x="20" y="24" font-family="Consolas, ui-monospace, monospace" font-weight="800" font-size="13" fill="#3b2414" letter-spacing="2.5">FARFLUNG</text>');
-    }
-    if (id === "perceptle") {
-      // the result screen in miniature: title, a grade, the five tests as icons and the radar chart
-      var MO = ' font-family="ui-monospace, Consolas, monospace" font-weight="800"', CY = "#22d3ee", rad = "", poly = [];
-      function pv(i, r) { var an = -Math.PI / 2 + i * Math.PI * 2 / 5; return (152 + Math.cos(an) * r).toFixed(1) + "," + (58 + Math.sin(an) * r).toFixed(1); }
-      [34, 22].forEach(function (r) { rad += '<polygon points="' + [0, 1, 2, 3, 4].map(function (i) { return pv(i, r); }).join(" ") + '" fill="none" stroke="#2a3040" stroke-width="1"/>'; });
-      [0, 1, 2, 3, 4].forEach(function (i) { rad += '<line x1="152" y1="58" x2="' + pv(i, 34).replace(",", '" y2="') + '" stroke="#2a3040" stroke-width=".8"/>'; });
-      [0.92, 0.7, 0.86, 0.62, 0.95].forEach(function (v, i) { poly.push(pv(i, 34 * v)); });
-      rad += '<polygon points="' + poly.join(" ") + '" fill="' + CY + '" fill-opacity=".22" stroke="' + CY + '" stroke-width="1.6" stroke-linejoin="round"/>' +
-        poly.map(function (q) { var xy = q.split(","); return '<circle cx="' + xy[0] + '" cy="' + xy[1] + '" r="2" fill="' + CY + '"/>'; }).join("");
-      var ic = [
-        '<circle cx="5" cy="6" r="1.6"/><circle cx="11" cy="4.5" r="1.6"/><circle cx="8" cy="10" r="1.6"/><circle cx="13" cy="12" r="1.6"/><circle cx="4" cy="13" r="1.6"/>',
-        '<path d="M3 14 Q9 1 15 14" fill="none" stroke="' + CY + '" stroke-width="1.4" stroke-dasharray="2 1.6"/><circle cx="6.4" cy="7.6" r="1.9"/>',
-        '<path d="M3 14 H15 M3 14 L12 5" fill="none" stroke="' + CY + '" stroke-width="1.5" stroke-linecap="round"/><path d="M8 14 A5 5 0 0 0 6.6 10.5" fill="none" stroke="' + CY + '" stroke-width="1"/>',
-        '<path d="M5 15 L9 3 L13 15 Z" fill="none" stroke="' + CY + '" stroke-width="1.3" stroke-linejoin="round"/><path d="M9 12 L12 6" stroke="' + CY + '" stroke-width="1.4" stroke-linecap="round"/>',
-        '<path d="M3 9 H15" stroke="' + CY + '" stroke-width="1.5" stroke-linecap="round"/><path d="M7 5.5 V12.5" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>',
-      ].map(function (g, i) { return '<g transform="translate(' + (14 + i * 22) + ' 80)">' + R(0, 0, 18, 18, "#171a22", ' rx="4" stroke="#262a35"') + '<g fill="' + CY + '">' + g + "</g></g>"; }).join("");
-      return svg('<radialGradient id="ga-pc" cx=".76" cy=".52" r=".55"><stop offset="0" stop-color="#0f3a44"/><stop offset="1" stop-color="#0b0c10"/></radialGradient>',
-        R(0, 0, 200, 112, "url(#ga-pc)") + rad +
-        '<text x="14" y="24" font-size="13" letter-spacing="2.6" fill="#f2f4f8"' + MO + '>PERCEPTLE</text>' +
-        '<text x="14" y="34" font-size="6" letter-spacing="1.6" fill="#8a93a3"' + MO + '>5 TESTS · 1 SCORE</text>' +
-        '<text x="12" y="70" font-size="34" fill="' + CY + '"' + MO + '>A</text><text x="38" y="70" font-size="13" fill="#f2f4f8"' + MO + '>87</text><text x="58" y="70" font-size="6.5" fill="#8a93a3"' + MO + '>/100</text>' + ic);
-    }
-    if (id === "fermi") {
-      return svg(grad("ga-fm", "#f97316", "#ea580c"), R(0, 0, 200, 112, "#fff7ed") + R(18, 12, 164, 88, "url(#ga-fm)", ' rx="16"') +
-        '<text x="32" y="50" font-family="system-ui, sans-serif" font-weight="900" font-size="26" fill="#fff" letter-spacing="-.5">Hoeveel?</text>' +
-        '<text x="96" y="72" font-family="Segoe Print, Bradley Hand, Comic Sans MS, cursive" font-weight="700" font-size="17" fill="#fde047" transform="rotate(-5 120 66)">ongeveer.</text>' +
-        [0, 1, 2].map(function (i) { return R(32 + i * 22, 80, 18, 10, i ? "rgba(255,255,255,.2)" : "#fff", ' rx="5"') + T(41 + i * 22, 88, "V" + (i + 1), 6.5, i ? "#fff" : "#ea580c", ' text-anchor="middle"'); }).join(""));
     }
     // roulette
     var seg = "", n = 37, P = function (an, rr) { return (52 + Math.cos(an) * rr).toFixed(2) + " " + (56 + Math.sin(an) * rr).toFixed(2); };

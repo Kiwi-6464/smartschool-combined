@@ -44,7 +44,7 @@
     ".panel { border-radius: 10px; background: color-mix(in srgb, var(--ssc-text, #1a1a2e) 4%, var(--ssc-base00, #fff)); padding: 6px 4px; box-shadow: 0 0 0 1px rgba(128,128,128,.16) inset; }",
     "table { border-collapse: collapse; width: 100%; } th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; opacity: .65; padding: 8px 12px; white-space: nowrap; }",
     "td { padding: 7px 12px; border-top: 1px solid rgba(128,128,128,.16); vertical-align: middle; } td.mut { opacity: .6; font-size: 12px; }",
-    "input[type=text], input[type=number], input[type=search], textarea { font: inherit; color: inherit; background: var(--ssc-base00, #fff); border: 1px solid rgba(128,128,128,.4); border-radius: 8px; padding: 7px 10px; min-width: 0; }",
+    "select, input[type=text], input[type=number], input[type=search], textarea { font: inherit; color: inherit; background: var(--ssc-base00, #fff); border: 1px solid rgba(128,128,128,.4); border-radius: 8px; padding: 7px 10px; min-width: 0; }",
     "input:focus, textarea:focus { outline: 2px solid var(--ssc-accent, #2b6cb0); outline-offset: 1px; }",
     "input[type=number] { width: 96px; text-align: right; } textarea { width: 100%; min-height: 120px; resize: vertical; }",
     ".btn { font: inherit; font-weight: 600; color: var(--on-accent, #fff); background: var(--ssc-accent, #2b6cb0); border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; }",
@@ -168,13 +168,21 @@
     function say(text, kind) { statusEl.textContent = text || ""; statusEl.setAttribute("data-kind", kind || ""); }
 
     /* ---------- sidebar ---------- */
-    var classIn = el("input"); classIn.type = "text"; classIn.value = "5D-TWE"; classIn.setAttribute("aria-label", "Klas"); classIn.style.width = "110px";
+    // every class, most relevant first (your own, then the same year and letter, the same year, the same course); .value works like the old text box
+    var classIn = el("select"); classIn.setAttribute("aria-label", "Klas"); classIn.style.cssText = "min-width:0;flex:1;max-width:100%";
+    var myClass = "5D-TWE";
     var who = el("div", "card");
     who.appendChild(el("b", "", "Beheer"));
     who.appendChild(el("span", "", "alleen voor de eigenaar"));
     var classRow = el("div", "row"); classRow.style.marginTop = "8px";
     var reload = el("button", "btn sm", "Laden"); reload.type = "button";
     classRow.appendChild(classIn); classRow.appendChild(reload); who.appendChild(classRow);
+    // every class as a chip, scrollable, the one you look at highlighted: a new class gets its own chip automatically
+    var chips = el("div"); chips.setAttribute("role", "group"); chips.setAttribute("aria-label", "Klassen");
+    chips.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;max-height:150px;overflow-y:auto";
+    who.appendChild(chips);
+    var countEl = el("span"); countEl.style.cssText = "display:block;margin-top:6px;font-size:11.5px;opacity:.75";
+    who.appendChild(countEl);
     side.appendChild(who);
 
     var navBtns = {};
@@ -195,16 +203,88 @@
       return Object.keys(data.members).sort(function (a, b) { return String(memberName(a)).localeCompare(String(memberName(b))); });
     }
 
+    var classInfo = {};
+    function parts(n) {
+      var m = /^\s*(\d+)\s*([a-z]?)[\s._-]*(.*)$/i.exec(String(n || "")) || [];
+      return { year: m[1] || "", letter: (m[2] || "").toUpperCase(), course: (m[3] || "").toUpperCase().replace(/[^A-Z0-9]/g, "") };
+    }
+    function relevance(n) {
+      var a = parts(n), me = parts(myClass);
+      if (n.toUpperCase().replace(/[^A-Z0-9]/g, "") === myClass.toUpperCase().replace(/[^A-Z0-9]/g, "")) return 0;
+      if (a.year && a.year === me.year && a.letter && a.letter === me.letter) return 1;
+      if (a.year && a.year === me.year && a.course && a.course === me.course) return 2;
+      if (a.year && a.year === me.year) return 3;
+      if (a.course && a.course === me.course) return 4;
+      if (n === "Klas onbekend") return 6;
+      return 5;
+    }
+    function fillClasses(list) {
+      var keep = classIn.value || myClass;
+      classInfo = {};
+      list.forEach(function (k) { classInfo[k.name] = k; });
+      if (!classInfo[myClass]) classInfo[myClass] = { name: myClass, students: 0, league: true };
+      var names = Object.keys(classInfo).sort(function (a, b) {
+        return relevance(a) - relevance(b) || classInfo[b].students - classInfo[a].students || a.localeCompare(b, "nl", { numeric: true });
+      });
+      classIn.textContent = "";
+      var group = -1, og = null, LABELS = ["Jouw klas", "Jouw klasgroep", "Zelfde jaar en richting", "Zelfde jaar", "Zelfde richting", "Andere klassen", "Onbekend (andere school of oudere versie)"];
+      names.forEach(function (n) {
+        var r = relevance(n), k = classInfo[n];
+        if (r !== group) { group = r; og = el("optgroup"); og.label = LABELS[r]; classIn.appendChild(og); }
+        var o = el("option", "", n + (k.students ? " · " + k.students : "") + (k.league ? " · league" : ""));
+        o.value = n; og.appendChild(o);
+      });
+      classIn.value = classInfo[keep] ? keep : myClass;
+      chips.textContent = "";
+      names.forEach(function (n) {
+        var k = classInfo[n], b = el("button", "btn sm", (n === "Klas onbekend" ? "Onbekend" : n) + (k.students ? " · " + k.students : ""));
+        b.type = "button"; b.setAttribute("data-cls", n);
+        b.addEventListener("click", function () { classIn.value = n; paintChips(); load(); });
+        chips.appendChild(b);
+      });
+      paintChips();
+    }
+    function paintChips() {
+      Array.prototype.forEach.call(chips.children, function (b) {
+        var on = b.getAttribute("data-cls") === classIn.value;
+        b.setAttribute("aria-pressed", on ? "true" : "false");
+        b.style.fontWeight = on ? "800" : "";
+        b.style.boxShadow = on ? "inset 0 0 0 2px currentColor" : "";
+      });
+    }
+    function loadClasses() {
+      return ask({ type: "ssc:adminClasses" }).then(function (r) {
+        if (r && r.ok) {
+          fillClasses(r.classes || []);
+          // what the list is built from: every coin record, with or without a class (a class only appears once one of its students saved coins)
+          countEl.textContent = typeof r.total === "number" ? r.total + " leerlingen met munten · " + r.withCls + " met klas · " + (r.total - r.withCls) + " zonder klas" : "";
+        }
+        else { fillClasses([]); say("Klassenlijst niet geladen: " + why(r), "err"); countEl.textContent = "Klassenlijst niet geladen (" + why(r) + "): alleen je eigen klas staat erin."; }
+      });
+    }
+
     function load() {
       say("Laden...");
-      return ask({ type: "ssc:leagueGet", className: classIn.value.trim() }).then(function (r) {
-        if (!r || !r.ok) { say("Laden mislukt (" + ((r && r.error) || "geen verbinding") + ").", "err"); return; }
-        data.members = r.members || {}; data.matches = r.matches || {}; data.penalties = r.penalties || {}; data.loaded = true;
-        say(Object.keys(data.members).length + " leerlingen, " + Object.keys(data.matches).length + " weekends geladen.", "ok");
+      var cls = classIn.value.trim(), info = classInfo[cls] || {};
+      // a league class: members, weekends and penalties from the league; any other class: its students from the economy records
+      var league = info.league ? ask({ type: "ssc:leagueGet", className: cls }) : Promise.resolve({ ok: true, members: {}, matches: {}, penalties: {} });
+      return Promise.all([league, ask({ type: "ssc:economyList" })]).then(function (r) {
+        var L = r[0], E = r[1];
+        if (!L || !L.ok) { say("Laden mislukt (" + ((L && L.error) || "geen verbinding") + ").", "err"); return; }
+        data.members = L.members || {}; data.matches = L.matches || {}; data.penalties = L.penalties || {}; data.loaded = true; data.league = !!info.league;
+        if (E && E.ok) Object.keys(E.items).forEach(function (id) {
+          var it = E.items[id];
+          if ((it.cls === cls || (cls === "Klas onbekend" && !it.cls)) && !data.members[id]) data.members[id] = { displayName: it.name || id, lastUpdated: it.updatedAt };
+        });
+        say(cls + ": " + Object.keys(data.members).length + " leerlingen" + (data.league ? ", " + Object.keys(data.matches).length + " weekends" : " (geen league)") + " geladen.", "ok");
         render();
       });
     }
     reload.addEventListener("click", load);
+    classIn.addEventListener("change", function () { paintChips(); load(); });
+    Promise.resolve(typeof window.sscClassAccess === "function" ? window.sscClassAccess() : null).then(function (a) {
+      if (a && a.className) myClass = String(a.className).trim();
+    }, function () {}).then(loadClasses);
     ask({ type: "ssc:calcInfo" }).then(function (r) { if (r && r.authUid) { data.uid = r.authUid; if (page === "info") render(); } });
 
     function go(id) { page = id; render(); }
@@ -390,7 +470,7 @@
           if (!caught.length) { out.appendChild(el("p", "", "Niemand gepakt.")); return; }
           var panel = el("div", "panel"); out.appendChild(panel);
           caught.forEach(function (id) {
-            var rec = r.items[id], line = el("div", "row"), inClass = !!data.members[id];
+            var rec = r.items[id], line = el("div", "row"), inClass = !!data.league && !!data.members[id];
             line.appendChild(el("b", "", inClass ? memberName(id) : id));
             line.appendChild(el("span", "hint", (inClass ? "klas" : "buiten de klas") + ": " + tamper(rec)));
             var tail = el("span", "");

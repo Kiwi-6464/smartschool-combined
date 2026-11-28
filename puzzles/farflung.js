@@ -297,9 +297,11 @@
       c.lineJoin = "round";
       c.strokeStyle = COAST; c.lineWidth = 3.4 / k; c.stroke(M.all);
       c.fillStyle = LAND; c.fill(M.all);
-      // thin borders only once you zoom in (never with "Grenzen verbergen")
-      if (!bv.hideB && k >= minK() * 2.2) {
-        c.strokeStyle = "rgba(74,52,32,.55)"; c.lineWidth = 0.9 / k; c.setLineDash([3 / k, 2.5 / k]);
+      // country borders always (not with "Grenzen verbergen"): a crisp thin line far out, dashed once you zoom in
+      if (!bv.hideB) {
+        var near = k >= minK() * 2.2;
+        c.strokeStyle = near ? "rgba(74,52,32,.6)" : "rgba(74,52,32,.5)"; c.lineWidth = (near ? 0.9 : 0.6) / k;
+        if (near) c.setLineDash([3 / k, 2.5 / k]);
         c.stroke(M.all); c.setLineDash([]);
       }
     }
@@ -308,7 +310,9 @@
       var k = view.k, s = k / bv.k, bw = bv.w * (1 + 2 * PAD), bh = bv.h * (1 + 2 * PAD);
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.fillStyle = SEA; g.fillRect(0, 0, MW, MH);
-      g.drawImage(base, MW / 2 + (bv.cx - view.cx) * k - bw / 2 * s, MH / 2 - (bv.cy - view.cy) * k - bh / 2 * s, bw * s, bh * s);
+      var ox = MW / 2 + (bv.cx - view.cx) * k - bw / 2 * s, oy = MH / 2 - (bv.cy - view.cy) * k - bh / 2 * s;
+      if (s === 1) { g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(base, Math.round(ox * dpr), Math.round(oy * dpr)); g.setTransform(dpr, 0, 0, dpr, 0, 0); }
+      else g.drawImage(base, ox, oy, bw * s, bh * s);
       // the chosen country, green or red
       if (focus) {
         g.setTransform(dpr * k, 0, 0, -dpr * k, dpr * (MW / 2 - view.cx * k), dpr * (MH / 2 + view.cy * k));
@@ -536,7 +540,15 @@
       var row = h("div", "ff-row");
       row.style.justifyContent = "center";
       row.append(hw, pp, lb, go);
-      sh.append(h("div", "ff-title", "Farflung"), h("div", "ff-tag", "— de eindeloze expeditie —"), h("p", null, "Prik landen op een oude kaart zonder namen. Hoe zeldzamer je antwoord, hoe verder je reist."), facts, row);
+      // a flight route over the sheet: a dashed arc between two pins, a little plane flying it (still when motion is reduced)
+      var route = h("div");
+      route.innerHTML = '<svg viewBox="0 0 260 58" width="100%" style="display:block;max-width:300px;margin:0 auto -4px" aria-hidden="true">' +
+        '<path id="ffRoute" d="M16 48 Q130 -12 244 42" fill="none" stroke="#9a2f22" stroke-width="1.6" stroke-dasharray="4 4" opacity=".75"/>' +
+        '<g fill="#9a2f22"><circle cx="16" cy="44" r="4"/><path d="M12.5 45.5L16 53l3.5-7.5z"/><circle cx="244" cy="38" r="4"/><path d="M240.5 39.5L244 47l3.5-7.5z"/></g>' +
+        '<g fill="#4a3420"><path d="M-8 0L6-1.6 10 0 6 1.6ZM-1-1.2-5-8h3l5 6.8ZM-1 1.2-5 8h3l5-6.8ZM-6-.6-9-4h1.5l3 3.2ZM-6 .6-9 4h1.5l3-3.2Z"/>' +
+        (P.calm() ? '<animateMotion dur="1s" fill="freeze" keyPoints=".35;.35" keyTimes="0;1" rotate="auto"><mpath href="#ffRoute"/></animateMotion>'
+          : '<animateMotion dur="6s" repeatCount="indefinite" rotate="auto"><mpath href="#ffRoute"/></animateMotion>') + "</g></svg>";
+      sh.append(route, h("div", "ff-title", "Farflung"), h("div", "ff-tag", "— de eindeloze expeditie —"), h("p", null, "Prik landen op een oude kaart zonder namen. Hoe zeldzamer je antwoord, hoe verder je reist."), facts, row);
       over.appendChild(sh);
       root.appendChild(over);
       go.addEventListener("click", function () { over.remove(); begin(); });

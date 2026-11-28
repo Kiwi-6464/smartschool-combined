@@ -813,6 +813,15 @@ html[data-ssc-theme] {
   --surface-blur: blur(30px);
 }
 /*
+ * Light mode (layout.js sets html.ssc-lite in performance mode and on small machines): no backdrop blur at all.
+ * The :is(#ssc-lite#ssc-lite, *) part matches every element but counts as two ids, so this beats every
+ * class-based backdrop rule below, !important included.
+ */
+html.ssc-lite[data-ssc-theme] :is(#ssc-lite#ssc-lite, *) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+/*
  * Bug 8: with "geen thema" the variables above are set to `initial`, so this
  * declaration is invalid and computes to unset — the page canvas went
  * transparent and Smartschool's own surfaces showed the browser's white
@@ -12190,10 +12199,17 @@ html[data-ssc-theme] [class*="statistics"] {
 /* SSC premium: the hub button carries a controller icon, the donate button is deliberately quiet. */
 [data-ssc-hub-btn] { display: inline-flex; align-items: center; gap: 6px; }
 [data-ssc-hub-btn] svg { flex: none; width: 18px; height: 18px; }
-.ssc-donate-link { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; cursor: pointer; padding: 0.35rem 0.7rem; margin-right: 4px; border-radius: 99px;
-  font: inherit; font-size: 12.5px; font-weight: 500; letter-spacing: -0.01em; color: var(--ssc-text, inherit); opacity: .7;
-  transition: opacity .25s ease, transform .4s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
-.ssc-donate-link:hover { opacity: 1; transform: translateY(-1px); }
+/* Doneer: the same colour and weight as the other top-bar items (white on Smartschool's own bar, the theme's text colour with a theme),
+   a soft outline and a small pink heart; quiet, but clearly part of the bar. */
+.ssc-donate-link { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; height: 2.1rem; padding: 0 0.85rem; margin-right: 6px;
+  border-radius: 99px; border: 1.5px solid color-mix(in srgb, currentColor 38%, transparent);
+  font: inherit; font-size: 13.5px; font-weight: 700; letter-spacing: normal; white-space: nowrap; color: var(--ssc-text, #fff);
+  transition: background-color .15s ease, border-color .15s ease, transform .4s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+.ssc-donate-link::before { content: ""; flex: none; width: 13px; height: 12px; background: #ff7a9a;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22'%3E%3Cpath d='M12 21.5 10.3 20C4.2 14.5 0 10.7 0 6.1 0 2.7 2.7 0 6.1 0c1.9 0 3.8.9 5 2.3C13.1.9 15 0 16.9 0 20.3 0 23 2.7 23 6.1c0 4.6-4.2 8.4-10.3 13.9z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22'%3E%3Cpath d='M12 21.5 10.3 20C4.2 14.5 0 10.7 0 6.1 0 2.7 2.7 0 6.1 0c1.9 0 3.8.9 5 2.3C13.1.9 15 0 16.9 0 20.3 0 23 2.7 23 6.1c0 4.6-4.2 8.4-10.3 13.9z'/%3E%3C/svg%3E") center / contain no-repeat; }
+.ssc-donate-link:hover { background-color: color-mix(in srgb, currentColor 14%, transparent); border-color: color-mix(in srgb, currentColor 60%, transparent); transform: translateY(-1px); }
+@media (prefers-reduced-motion: reduce) { .ssc-donate-link, .ssc-donate-link:hover { transition: none; transform: none; } }
 .ssc-donate-link:focus-visible { outline: 2px solid var(--ssc-accent, currentColor); outline-offset: 2px; }
 
 /*

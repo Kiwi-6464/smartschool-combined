@@ -76,7 +76,7 @@
         else pads.push(o);
       });
       var colors = (this.colors || []).map(function (c) { return { x: c.x, p: PALS[c.i] }; });
-      return { name: name, pal: pal, speed: speed || SPEED, reward: reward, end: end, objs: objs, blocks: blocks, spikes: spikes, pits: pits, pads: pads, portals: ports, colors: colors };
+      return placePortals({ name: name, pal: pal, speed: speed || SPEED, reward: reward, end: end, objs: objs, blocks: blocks, spikes: spikes, pits: pits, pads: pads, portals: ports, colors: colors });
     },
   };
 
@@ -158,12 +158,14 @@
     b.gap(6).portal("fast").gap(6).spike(1).gap(5).spike(2).gap(5).block(1, 1).gap(1).block(1, 2).gap(1).block(1, 3).gap(5).spike(3).gap(6).pad(0).gap(5).spike(2).gap(6);
     b.orb(1.4).gap(3).orb(2.2).gap(6).pit(3).gap(5).spike(1).gap(1).spike(1).gap(1).spike(1).gap(6).portal("ship").gap(5);
     b.tunnel(7, 1, 6).tunnel(5, 3.5, 8.5).tunnel(5, 0.5, 5.5).tunnel(6, 2.5, 7.5).tunnel(5, 4, 9).tunnel(5, 1, 6).tunnel(6, 3, 8).tunnel(6, 1.5, 6.5);
-    b.gap(3).color(3).portal("ball").gap(4).tunnel(14, 2, 5.4).gap(3).color(2).portal("cube").gap(6);
+    b.gap(3).color(7).portal("ball").gap(4).tunnel(14, 2, 5.4).gap(3).color(6).portal("cube").gap(6);
     b.spike(1).gap(5).spike(1).gap(5).spike(2).gap(5).block(2, 1).gap(2).block(2, 2).gap(6).portal("g-").gap(5).spike(1, CEIL - 1, true).gap(5).spike(3, CEIL - 1, true).gap(6).portal("g+").gap(6);
     b.spike(2).gap(1).block(1, 1).gap(5).pit(3).gap(6).portal("ship").gap(5);
     b.tunnel(6, 1.5, 6.5).tunnel(5, 4, 9).tunnel(5, 0.5, 5.5).tunnel(6, 3, 8).tunnel(5, 1, 6).tunnel(6, 2, 7);
     b.gap(3).portal("cube").gap(6).spike(1).gap(1).spike(1).gap(5).block(1, 1).gap(5).block(1, 1).gap(5).spike(3).gap(6).pad(0).gap(5).spike(2).gap(8);
-    L.push(b.finish("Chaos", { top: "#8a3fd0", bot: "#3a0f6c", block: "#ffffff", spike: "#ffffff", glow: "#c9a0ff", ground: "#1b0836", line: "#ffffff" }, SPEED, 350));
+    L.push(b.finish("Chaos", { top: "#5a0d16", bot: "#160306", block: "#ffffff", spike: "#ffffff", glow: "#ff4a4a", ground: "#2a0509", line: "#ffd6d6" }, SPEED, 350));
+    // each level its own backdrop (see draw): squares, rings, honeycomb, skyline, neon, demon
+    L.forEach(function (l, i) { l.theme = i; });
     return L;
   }
 
@@ -182,7 +184,12 @@
     { top: "#e8553a", bot: "#a52a14", block: "#ffffff", spike: "#ffffff", glow: "#ffb199", ground: "#4a1005", line: "#ffffff" },
     { top: "#e8b73a", bot: "#a77a14", block: "#ffffff", spike: "#ffffff", glow: "#ffe49a", ground: "#4a3405", line: "#ffffff" },
     { top: "#2bb5c9", bot: "#117a8a", block: "#ffffff", spike: "#ffffff", glow: "#9aeaf5", ground: "#05353d", line: "#ffffff" },
+    // 6 and 7: the demon colours of "Chaos" (only its colour triggers use them; the editor offers 0..5)
+    { top: "#5a0d16", bot: "#160306", block: "#ffffff", spike: "#ffffff", glow: "#ff4a4a", ground: "#2a0509", line: "#ffd6d6" },
+    { top: "#3c0c2c", bot: "#10030c", block: "#ffffff", spike: "#ffffff", glow: "#ff5ad0", ground: "#22061a", line: "#ffd6f0" },
   ];
+  // levels made in the editor use only the first six colours, so older versions can still read them
+  var EDIT_PALS = 6;
   var PORTAL_CODE = { C: "cube", S: "ship", B: "ball", U: "g-", N: "g+", F: "fast", W: "slow" };
   var TOKEN_RX = /^([sdbtpoCSBUNFWhK])(\d{1,3}),(\d)$/;
   var MAX_COLS = 400, MAX_OBJ = 1500, START = 12, COLUMN_ROW = 9;
@@ -199,7 +206,7 @@
       var c = m[1], x = +m[2], y = +m[3];
       var column = c === "t" || Object.prototype.hasOwnProperty.call(PORTAL_CODE, c);
       if (x >= MAX_COLS) return null;
-      if (c === "K" ? y >= PALS.length : column ? y !== COLUMN_ROW : y >= COLUMN_ROW) return null;
+      if (c === "K" ? y >= EDIT_PALS : column ? y !== COLUMN_ROW : y >= COLUMN_ROW) return null;
       var key = c === "K" ? x + "K" : x + "," + y;
       if (seen[key]) continue;
       seen[key] = 1;
@@ -249,8 +256,40 @@
     blocks = blocks.concat(halves);
     blocks.sort(byX); colors.sort(byX); spikes.sort(byX); pads.sort(byX); ports.sort(byX);
     var objsAll = blocks.concat(spikes, pits, pads, ports).sort(byX);
-    return { name: String(title || "Level").slice(0, 40), pal: PALS[Math.abs(Math.floor(Number(d.p)) || 0) % PALS.length], speed: SPEED, reward: 0, custom: true,
-      end: right + START + 8, objs: objsAll, blocks: blocks, spikes: spikes, pits: pits, pads: pads, portals: ports, colors: colors };
+    return placePortals({ name: String(title || "Level").slice(0, 40), pal: PALS[Math.abs(Math.floor(Number(d.p)) || 0) % 6], speed: SPEED, reward: 0, custom: true,
+      theme: [0, 1, 2, 3, 4, 0][Math.abs(Math.floor(Number(d.p)) || 0) % 6],
+      end: right + START + 8, objs: objsAll, blocks: blocks, spikes: spikes, pits: pits, pads: pads, portals: ports, colors: colors });
+  }
+
+  /**
+   * The height each portal is drawn at (o.cy, its centre; 3 blocks tall): where the player passes it. Walks the portals in order and
+   * keeps track of mode and gravity: in a corridor (floor and ceiling blocks just before it) the middle of the corridor; upside down
+   * the ceiling; on foot the top of whatever stands under it. Looks only: a portal still works at any height, like before.
+   */
+  function placePortals(lv) {
+    var mode = "cube", dir = 1;
+    function columnAt(x) {
+      var floor = 0, ceil = CEIL;
+      lv.blocks.forEach(function (b) {
+        if (b.x > x || b.x1 <= x) return;
+        if (b.y <= floor + 0.01) floor = Math.max(floor, b.y1);
+        else if (b.y1 >= CEIL - 0.01) ceil = Math.min(ceil, b.y);
+      });
+      return { floor: floor, ceil: ceil };
+    }
+    lv.portals.forEach(function (o) {
+      var here = columnAt(o.x + 0.5), cy;
+      for (var back = 1; back <= 4 && here.ceil >= CEIL; back++) { var c = columnAt(o.x - back + 0.5); if (c.ceil < CEIL) here = c; }
+      if (here.ceil < CEIL) cy = (here.floor + here.ceil) / 2;
+      else if (mode === "ship") cy = 4.5;
+      else if (dir < 0) cy = CEIL - 1.5;
+      else cy = here.floor + 1.5;
+      o.cy = Math.max(1.5, Math.min(CEIL - 1.5, cy));
+      if (o.k === "cube" || o.k === "ship" || o.k === "ball") mode = o.k;
+      else if (o.k === "g-") dir = -1;
+      else if (o.k === "g+") dir = 1;
+    });
+    return lv;
   }
 
   /** A small picture of a level for the forum list. */
@@ -320,6 +359,223 @@
     return p;
   }
 
+  /* ---------- drawing the level (shared by the game and the level picker's cover) ---------- */
+  function shade(hex, f) {
+    var n = parseInt(hex.slice(1), 16);
+    function c(v) { return Math.max(0, Math.min(255, Math.round(v * f))); }
+    return "rgb(" + c(n >> 16) + "," + c((n >> 8) & 255) + "," + c(n & 255) + ")";
+  }
+  function rgba(hex, a) { var n = parseInt(hex.slice(1), 16); return "rgba(" + (n >> 16) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + a + ")"; }
+  function hash(n) { var v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); }
+  function cubeShape(c, S2, col) {
+    c.fillStyle = col; c.fillRect(-S2 / 2, -S2 / 2, S2, S2);
+    c.fillStyle = "#22e5ff"; c.fillRect(-S2 * 0.34, -S2 * 0.34, S2 * 0.68, S2 * 0.68);
+    c.fillStyle = col; c.fillRect(-S2 * 0.24, -S2 * 0.24, S2 * 0.48, S2 * 0.48);
+    c.strokeStyle = "#000"; c.lineWidth = S2 * 0.07; c.strokeRect(-S2 / 2 + 1, -S2 / 2 + 1, S2 - 2, S2 - 2);
+    c.fillStyle = "#000"; c.fillRect(-S2 * 0.2, -S2 * 0.12, S2 * 0.14, S2 * 0.18); c.fillRect(S2 * 0.06, -S2 * 0.12, S2 * 0.14, S2 * 0.18);
+    c.fillRect(-S2 * 0.2, S2 * 0.14, S2 * 0.4, S2 * 0.06);
+  }
+
+  /** One frame of the level as the game shows it: backdrop, ground, ceiling, blocks, spikes, pads and portals.
+   *  v = { lv, p (palette at camX), camX, camY, S (pixels per cell), cw, ch, t, beat, reduced, mid }; mid() runs between backdrop and level. */
+  function paintLevel(ctx, v) {
+    var lv = v.lv, p = v.p, camX = v.camX, camY = v.camY || 0, S = v.S, cw = v.cw, ch = v.ch, beat = v.beat, pulse = beat, reduced = v.reduced, shown = { t: v.t };
+    function X(x) { return (x - camX) * S; }
+    function Y(y) { return (10.4 - y + camY) * S; }
+    var g = ctx.createLinearGradient(0, 0, 0, ch);
+    g.addColorStop(0, p.top); g.addColorStop(1, p.bot);
+    ctx.fillStyle = g; ctx.fillRect(-40, -40, cw + 80, ch + 80);
+    var i, k, o, rg;
+    // the backdrop of this level: its own pattern, scrolling slower than the level (parallax), pulsing on the beat
+    var TH = lv.theme != null ? lv.theme : 3, tt = shown.t;
+    function tile(cellB, speed, f) {
+      var cell = cellB * S, sx0 = -(((camX * speed * S) % cell) + cell) % cell, j0 = Math.floor(camX * speed / cellB);
+      for (var gx = sx0 - cell, a = j0 - 1; gx < cw + cell; gx += cell, a++) for (var gy = Y(CEIL + 1) - cell, b = 0; gy < ch + cell; gy += cell, b++) f(gx, gy, cell, a, b);
+    }
+    if (TH === 0) {
+      // big squares with a square inside, every other one a little lighter
+      tile(4, 0.12, function (x, y, c, a, b) {
+        if ((a + b) % 2) { ctx.fillStyle = rgba("#ffffff", 0.05); ctx.fillRect(x, y, c, c); }
+        ctx.strokeStyle = rgba("#ffffff", 0.09); ctx.lineWidth = Math.max(1, S * 0.05); ctx.strokeRect(x + 1, y + 1, c - 2, c - 2);
+        ctx.strokeStyle = rgba("#000000", 0.12); ctx.strokeRect(x + c * 0.3, y + c * 0.3, c * 0.4, c * 0.4);
+      });
+    } else if (TH === 1) {
+      // light beams at an angle and big rings
+      ctx.save(); ctx.globalAlpha = 0.07 + 0.04 * beat; ctx.fillStyle = "#ffffff";
+      for (i = 0; i < 9; i++) { var bx2 = ((i * 6 - camX * 0.1) % 54 + 54) % 54 - 6; ctx.beginPath(); ctx.moveTo(bx2 * S, 0); ctx.lineTo((bx2 + 1.4) * S, 0); ctx.lineTo((bx2 - 4) * S, ch); ctx.lineTo((bx2 - 5.4) * S, ch); ctx.fill(); }
+      ctx.restore();
+      tile(6, 0.18, function (x, y, c, a, b) {
+        if (hash(a * 7 + b * 13) < 0.45) return;
+        ctx.strokeStyle = rgba("#ffffff", 0.08 + 0.05 * beat); ctx.lineWidth = S * 0.12;
+        ctx.beginPath(); ctx.arc(x + c / 2, y + c / 2, c * (0.2 + hash(a + b * 3) * 0.25), 0, 7); ctx.stroke();
+      });
+    } else if (TH === 2) {
+      // a honeycomb, a few cells lit
+      var hr2 = 1.6 * S, hw = hr2 * Math.sqrt(3), hx0 = -(((camX * 0.1 * S) % hw) + hw) % hw;
+      ctx.lineWidth = Math.max(1, S * 0.05);
+      for (var row2 = -1, hy = Y(CEIL + 1); hy < ch + hr2; row2++, hy += hr2 * 1.5) for (var col2 = -1, hx2 = hx0 - hw + (row2 % 2 ? hw / 2 : 0); hx2 < cw + hw; col2++, hx2 += hw) {
+        ctx.beginPath();
+        for (var q2 = 0; q2 < 6; q2++) { var an = Math.PI / 3 * q2 + Math.PI / 6; ctx.lineTo(hx2 + Math.cos(an) * hr2 * 0.94, hy + Math.sin(an) * hr2 * 0.94); }
+        ctx.closePath();
+        var lit = hash(Math.floor(camX * 0.1 / 2.77) + col2 * 5 + row2 * 11);
+        if (lit > 0.86) { ctx.fillStyle = rgba(p.glow, 0.1 + 0.12 * beat); ctx.fill(); }
+        ctx.strokeStyle = rgba("#ffffff", 0.07); ctx.stroke();
+      }
+    } else if (TH === 4) {
+      // neon: a striped sun, a glowing grid running to the horizon, outlines of towers
+      var sunX = cw * 0.68, sunY = Y(4.2), sunR = S * 3.2;
+      rg = ctx.createLinearGradient(0, sunY - sunR, 0, sunY + sunR);
+      rg.addColorStop(0, rgba("#ffe14a", 0.75)); rg.addColorStop(1, rgba(p.glow, 0.5));
+      ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(sunX, sunY, sunR, 0, 7); ctx.fill();
+      ctx.fillStyle = p.bot; for (i = 0; i < 6; i++) ctx.fillRect(sunX - sunR, sunY + sunR * (0.1 + i * 0.15), sunR * 2, sunR * (0.03 + i * 0.012));
+      ctx.save(); ctx.strokeStyle = rgba(p.glow, 0.5); ctx.shadowColor = p.glow; ctx.shadowBlur = S * 0.3; ctx.lineWidth = Math.max(1, S * 0.05);
+      for (var j2 = 0; j2 < 14; j2++) { var tx2 = ((j2 * 3.1 - camX * 0.3) % 43 + 43) % 43 - 3, th2 = 1.5 + hash(j2 * 5) * 4.5; ctx.strokeRect(tx2 * S, Y(th2 + 0.6), S * (1.2 + hash(j2) * 1.2), th2 * S); }
+      ctx.restore();
+    } else if (TH === 5) {
+      // demon: red glow that breathes, big saw blades turning far behind, chains hanging from the ceiling, embers rising
+      rg = ctx.createRadialGradient(cw * 0.5, ch * 0.6, 0, cw * 0.5, ch * 0.6, cw * 0.7);
+      rg.addColorStop(0, rgba("#ff2a2a", 0.16 + 0.14 * beat)); rg.addColorStop(1, rgba("#ff2a2a", 0));
+      ctx.fillStyle = rg; ctx.fillRect(0, 0, cw, ch);
+      for (i = 0; i < 6; i++) {
+        var swx = ((i * 9.5 - camX * 0.22) % 57 + 57) % 57 - 4, swy = 2.5 + hash(i + 9) * 5, swr = (1.6 + hash(i) * 1.6) * S;
+        ctx.save(); ctx.translate(swx * S, Y(swy)); ctx.rotate(tt * (i % 2 ? -1.6 : 1.6));
+        ctx.fillStyle = rgba("#000000", 0.45); ctx.beginPath();
+        for (var tth = 0; tth < 16; tth++) { var aa = tth / 16 * Math.PI * 2; ctx.lineTo(Math.cos(aa) * swr, Math.sin(aa) * swr); ctx.lineTo(Math.cos(aa + 0.2) * swr * 0.8, Math.sin(aa + 0.2) * swr * 0.8); }
+        ctx.fill(); ctx.strokeStyle = rgba("#ff3b3b", 0.35); ctx.lineWidth = S * 0.06; ctx.stroke();
+        ctx.fillStyle = rgba("#ff3b3b", 0.3); ctx.beginPath(); ctx.arc(0, 0, swr * 0.18, 0, 7); ctx.fill();
+        ctx.restore();
+      }
+      ctx.strokeStyle = rgba("#000000", 0.5); ctx.lineWidth = S * 0.08;
+      for (i = 0; i < 8; i++) {
+        var chx = ((i * 7.3 - camX * 0.5) % 58 + 58) % 58 - 2, chl = 2 + hash(i * 3 + 1) * 3.5, sway = Math.sin(tt * 1.3 + i) * 0.15;
+        for (var ln = 0; ln < chl; ln += 0.45) { ctx.beginPath(); ctx.ellipse((chx + sway * ln / chl) * S, Y(CEIL - ln), S * 0.12, S * 0.2, 0, 0, 7); ctx.stroke(); }
+      }
+      for (i = 0; i < 26; i++) {
+        var ex = ((i * 3.7 - camX * 0.35 + Math.sin(tt + i) * 0.4) % 96 + 96) % 96 - 2, ey = ((hash(i) * 12 + tt * (0.6 + hash(i + 5))) % 12) - 1;
+        ctx.fillStyle = rgba(i % 3 ? "#ff6a2a" : "#ffd23d", 0.5 * (1 - ey / 11));
+        ctx.fillRect(ex * S, Y(ey), S * 0.09, S * 0.09);
+      }
+    } else {
+      // the classic: soft lights, stars and a skyline in two depths
+      for (i = 0; i < 5; i++) {
+        var lx = ((i * 17.3 - camX * 0.12) % 80 + 80) % 80 - 10, ly = 1.5 + hash(i + 3) * 5, lr = (3 + hash(i) * 3) * S;
+        rg = ctx.createRadialGradient(lx * S, Y(ly), 0, lx * S, Y(ly), lr);
+        rg.addColorStop(0, rgba(p.glow, 0.2 + 0.07 * beat)); rg.addColorStop(1, rgba(p.glow, 0));
+        ctx.fillStyle = rg; ctx.fillRect(lx * S - lr, Y(ly) - lr, lr * 2, lr * 2);
+      }
+      for (i = 0; i < 16; i++) {
+        var stx = ((i * 5.3 - camX * 0.05) % 64 + 64) % 64 - 2;
+        ctx.fillStyle = rgba("#ffffff", 0.18 + 0.3 * hash(i + 40) * (0.6 + 0.4 * Math.sin(shown.t * 2 + i)));
+        ctx.fillRect(stx * S, Y(CEIL - 0.4 - hash(i + 7) * 5.5), S * 0.07, S * 0.07);
+      }
+      [[0.28, 0.5, 2.6, 6.5], [0.5, 0.8, 1.9, 4.2]].forEach(function (L, li) {
+        var cell = L[2], j0 = Math.floor(camX * L[0] / cell) - 1, j1 = j0 + Math.ceil(cw / (S * cell)) + 3;
+        for (var j = j0; j <= j1; j++) {
+          var hx = j * cell - camX * L[0], hh2 = 1.4 + hash(j * 3 + li * 50) * L[3], ww = cell * (0.55 + hash(j * 7 + li) * 0.4);
+          ctx.fillStyle = rgba(p.ground, L[1] * 0.55 + 0.05); ctx.fillRect(hx * S, Y(hh2), ww * S, hh2 * S + 4);
+          ctx.fillStyle = rgba(p.glow, 0.1 + 0.2 * li);
+          for (var wy = 0.6; wy < hh2 - 0.3; wy += 0.8) if (hash(j * 13 + wy * 5 + li) > 0.62) ctx.fillRect((hx + ww * 0.2) * S, Y(wy + 0.5), S * 0.22, S * 0.28);
+        }
+      });
+    }
+    rg = ctx.createLinearGradient(0, ch * 0.5, 0, ch);
+    rg.addColorStop(0, rgba(p.bot, 0)); rg.addColorStop(1, rgba(p.bot, 0.55));
+    ctx.fillStyle = rg; ctx.fillRect(0, ch * 0.5, cw, ch * 0.5);
+
+    if (v.mid) v.mid();
+    var gx0 = camX - 1, gx1 = camX + cw / S + 1, cur = gx0;
+    var pl = lv.pits.filter(function (q) { return q.x + q.w > gx0 && q.x < gx1; });
+    var gg = ctx.createLinearGradient(0, Y(0), 0, ch);
+    gg.addColorStop(0, shade(p.ground, 1.9)); gg.addColorStop(0.12, shade(p.ground, 1.25)); gg.addColorStop(1, shade(p.ground, 0.7));
+    ctx.fillStyle = gg;
+    pl.forEach(function (q) {
+      if (q.x > cur) ctx.fillRect(X(cur), Y(0), (q.x - cur) * S, ch);
+      cur = q.x + q.w;
+    });
+    if (cur < gx1) ctx.fillRect(X(cur), Y(0), (gx1 - cur) * S, ch);
+    ctx.fillStyle = shade(p.ground, 1.1); ctx.fillRect(-40, -40, cw + 80, Y(CEIL) + 40);
+    ctx.strokeStyle = "rgba(255,255,255,.12)"; ctx.lineWidth = Math.max(1, S * 0.03);
+    ctx.beginPath();
+    for (var tx0 = Math.floor(gx0); tx0 < gx1; tx0++) {
+      var inP = pl.some(function (q) { return tx0 > q.x && tx0 < q.x + q.w; });
+      if (!inP) { ctx.moveTo(X(tx0), Y(0)); ctx.lineTo(X(tx0), ch); }
+    }
+    ctx.moveTo(0, Y(-0.35)); ctx.lineTo(cw, Y(-0.35));
+    ctx.stroke();
+    ctx.save(); ctx.shadowColor = p.glow; ctx.shadowBlur = S * (0.25 + (reduced ? 0.2 : 0.55 * beat * beat));
+    ctx.strokeStyle = p.line; ctx.lineWidth = Math.max(2, S * (0.06 + (reduced ? 0 : 0.03 * beat))); ctx.beginPath();
+    cur = gx0;
+    pl.forEach(function (q) { if (q.x > cur) { ctx.moveTo(X(cur), Y(0)); ctx.lineTo(X(q.x), Y(0)); } cur = q.x + q.w; });
+    if (cur < gx1) { ctx.moveTo(X(cur), Y(0)); ctx.lineTo(X(gx1), Y(0)); }
+    ctx.moveTo(0, Y(CEIL)); ctx.lineTo(cw, Y(CEIL));
+    ctx.stroke(); ctx.restore();
+    var blockBody = shade(p.ground, 1.45);
+    for (k = 0; k < lv.blocks.length; k++) {
+      o = lv.blocks[k];
+      if (o.x1 < gx0) continue;
+      if (o.x > gx1) break;
+      var bx = X(o.x), bw = o.w * S, by = Y(o.y1), bh = o.h * S;
+      ctx.fillStyle = blockBody; ctx.fillRect(bx, by, bw, bh);
+      if (o.half) {
+        ctx.fillStyle = "rgba(255,255,255,.2)"; ctx.fillRect(bx + 1, by + 1, bw - 2, S * 0.07);
+        ctx.strokeStyle = p.line; ctx.lineWidth = Math.max(2, S * 0.06); ctx.strokeRect(bx + 1, by + 1, bw - 2, bh - 2);
+        continue;
+      }
+      for (var cx = 0; cx < o.w; cx++) for (var cy = 0; cy < o.h; cy++) {
+        var cxp = bx + cx * S, cyp = by + cy * S;
+        ctx.fillStyle = rgba(p.glow, 0.13); ctx.fillRect(cxp + S * 0.14, cyp + S * 0.14, S * 0.72, S * 0.72);
+        ctx.fillStyle = "rgba(255,255,255,.2)"; ctx.fillRect(cxp + 1, cyp + 1, S - 2, S * 0.09);
+        ctx.strokeStyle = p.line; ctx.lineWidth = Math.max(2, S * 0.06);
+        ctx.strokeRect(cxp + 1, cyp + 1, S - 2, S - 2);
+        ctx.strokeStyle = rgba(p.glow, 0.55); ctx.lineWidth = Math.max(1, S * 0.03);
+        ctx.strokeRect(cxp + S * 0.14, cyp + S * 0.14, S * 0.72, S * 0.72);
+      }
+    }
+    for (k = 0; k < lv.spikes.length; k++) {
+      o = lv.spikes[k];
+      if (o.x + 1 < gx0) continue;
+      if (o.x > gx1) break;
+      var sx0 = X(o.x), yb = o.up ? Y(o.y) : Y(o.y + 1), dirS = o.up ? -1 : 1;
+      ctx.beginPath(); ctx.moveTo(sx0 + S * 0.05, yb); ctx.lineTo(sx0 + S * 0.5, yb + dirS * S * 0.9); ctx.lineTo(sx0 + S * 0.95, yb); ctx.closePath();
+      var sg = ctx.createLinearGradient(0, yb, 0, yb + dirS * S * 0.9);
+      sg.addColorStop(0, "#05060c"); sg.addColorStop(1, shade(p.ground, 0.9));
+      ctx.fillStyle = sg; ctx.fill();
+      ctx.save(); ctx.shadowColor = p.glow; ctx.shadowBlur = S * 0.18;
+      ctx.strokeStyle = p.line; ctx.lineWidth = Math.max(2, S * 0.07); ctx.lineJoin = "round"; ctx.stroke(); ctx.restore();
+      ctx.beginPath(); ctx.moveTo(sx0 + S * 0.3, yb - dirS * S * 0.02); ctx.lineTo(sx0 + S * 0.5, yb + dirS * S * 0.5); ctx.lineTo(sx0 + S * 0.7, yb - dirS * S * 0.02); ctx.closePath();
+      ctx.fillStyle = rgba(p.glow, 0.28); ctx.fill();
+    }
+    for (k = 0; k < lv.pads.length; k++) {
+      o = lv.pads[k];
+      if (o.x + 1 < gx0) continue;
+      if (o.x > gx1) break;
+      ctx.save(); ctx.shadowColor = "#ffe14a"; ctx.shadowBlur = S * 0.45;
+      if (o.t === "pad") {
+        ctx.fillStyle = "#ffe14a"; ctx.beginPath(); ctx.moveTo(X(o.x) + S * 0.08, Y(o.y)); ctx.lineTo(X(o.x) + S * 0.92, Y(o.y)); ctx.lineTo(X(o.x) + S * 0.8, Y(o.y + 0.26)); ctx.lineTo(X(o.x) + S * 0.2, Y(o.y + 0.26)); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = "#fff"; ctx.lineWidth = S * 0.04; ctx.beginPath(); ctx.moveTo(X(o.x) + S * 0.3, Y(o.y + 0.5 + 0.1 * beat)); ctx.lineTo(X(o.x) + S * 0.5, Y(o.y + 0.7 + 0.1 * beat)); ctx.lineTo(X(o.x) + S * 0.7, Y(o.y + 0.5 + 0.1 * beat)); ctx.stroke();
+      } else {
+        rg = ctx.createRadialGradient(X(o.x) + S * 0.5, Y(o.y + 0.5), 0, X(o.x) + S * 0.5, Y(o.y + 0.5), S * 0.4);
+        rg.addColorStop(0, "rgba(255,240,150,.9)"); rg.addColorStop(1, "rgba(255,225,74,.15)");
+        ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(X(o.x) + S * 0.5, Y(o.y + 0.5), S * (0.3 + 0.04 * pulse), 0, 7); ctx.fill();
+        ctx.strokeStyle = "#ffe14a"; ctx.lineWidth = S * 0.08; ctx.stroke();
+      }
+      ctx.restore();
+    }
+    var PCOL = { cube: "#5dff8a", ship: "#ff62d6", ball: "#ff9a3d", "g-": "#4ab3ff", "g+": "#ffe14a", fast: "#ff4a4a", slow: "#8a8a8a" };
+    for (k = 0; k < lv.portals.length; k++) {
+      o = lv.portals[k];
+      if (o.x + 1 < gx0) continue;
+      if (o.x > gx1) break;
+      var pc = PCOL[o.k] || "#fff", cyy = o.cy != null ? o.cy : o.k === "g-" || o.k === "g+" ? 4.6 : 2, pcx = X(o.x) + S * 0.5;
+      rg = ctx.createLinearGradient(pcx - S * 0.35, 0, pcx + S * 0.35, 0);
+      rg.addColorStop(0, rgba(pc, 0.05)); rg.addColorStop(0.5, rgba(pc, 0.38)); rg.addColorStop(1, rgba(pc, 0.05));
+      ctx.fillStyle = rg; ctx.beginPath(); ctx.ellipse(pcx, Y(cyy), S * 0.35, S * 1.5, 0, 0, 7); ctx.fill();
+      ctx.save(); ctx.shadowColor = pc; ctx.shadowBlur = S * 0.55;
+      ctx.strokeStyle = pc; ctx.lineWidth = S * 0.14; ctx.beginPath(); ctx.ellipse(pcx, Y(cyy), S * 0.35, S * 1.5, 0, 0, 7); ctx.stroke(); ctx.restore();
+      ctx.strokeStyle = rgba("#ffffff", 0.55); ctx.lineWidth = S * 0.04; ctx.beginPath(); ctx.ellipse(pcx, Y(cyy), S * 0.2, S * (1.15 + 0.1 * beat), 0, 0, 7); ctx.stroke();
+    }
+  }
+
   function inPit(lv, cx) {
     for (var i = 0; i < lv.pits.length; i++) if (cx > lv.pits[i].x && cx < lv.pits[i].x + lv.pits[i].w) return true;
     return false;
@@ -336,6 +592,7 @@
     if (s.dead || s.won) return s;
     var pressed = held && !s.prev;
     s.prev = held;
+    if (!held) s.used = false;
     s.buf = pressed ? 0.1 : Math.max(0, s.buf - DT);
     s.x += s.speed * DT;
     s.t += DT;
@@ -348,18 +605,19 @@
       o = lv.pads[i];
       if (o.x > s.x + 1) break;
       if (o.x + 1 < s.x) continue;
-      if (!(s.x + 0.9 > o.x && s.x + 0.1 < o.x + 1)) continue;
+      if (!(s.x + 1.05 > o.x && s.x - 0.05 < o.x + 1)) continue;
       if (o.t === "pad") {
         var pyb = s.dir === 1 ? o.y : CEIL - 0.3 - o.y;
         if (s.y < pyb + 0.3 && s.y + 1 > pyb) {
           cur = i;
           if (s.hit !== i) { s.hit = i; s.vy = s.dir * PAD_V; s.grounded = false; }
         }
-      } else if (s.y < o.y + 1.1 && s.y + 1 > o.y - 0.1) {
+      } else if (s.y < o.y + 1.25 && s.y + 1 > o.y - 0.25) {
         cur = i;
-        if (s.hit !== i && s.buf > 0 && held) {
+        if (s.hit !== i && held && (s.buf > 0 || !s.used)) {
           s.hit = i;
           s.buf = 0;
+          s.used = true;
           if (s.mode === "ball") { s.dir = -s.dir; s.vy = s.dir * 4; }
           else s.vy = s.dir * ORB_V;
           s.grounded = false;
@@ -370,14 +628,14 @@
 
     // intent
     if (s.mode === "cube") {
-      if (s.grounded && held) { s.vy = s.dir * V0; s.grounded = false; }
+      if (s.grounded && held) { s.vy = s.dir * V0; s.grounded = false; s.used = true; }
       s.vy -= s.dir * G * DT;
     } else if (s.mode === "ship") {
       s.vy += (held ? 1 : -1) * s.dir * SHIP_A * DT;
       if (s.vy > SHIP_V) s.vy = SHIP_V;
       if (s.vy < -SHIP_V) s.vy = -SHIP_V;
     } else {
-      if (s.buf > 0 && s.grounded) { s.dir = -s.dir; s.grounded = false; s.buf = 0; s.vy = s.dir * 2; }
+      if (s.buf > 0 && s.grounded) { s.dir = -s.dir; s.grounded = false; s.buf = 0; s.vy = s.dir * 2; s.used = true; }
       s.vy -= s.dir * BALL_G * DT;
     }
     if (s.vy > VMAX) s.vy = VMAX;
@@ -437,7 +695,7 @@
   }
 
   function stateKey(s) {
-    return Math.round(s.y * 40) + "|" + Math.round(s.vy * 12) + "|" + s.dir + s.mode + (s.grounded ? 1 : 0) + (s.prev ? 1 : 0) + "|" + Math.round(s.buf * 60) + "|" + s.hit + "|" + s.pi;
+    return Math.round(s.y * 40) + "|" + Math.round(s.vy * 12) + "|" + s.dir + s.mode + (s.grounded ? 1 : 0) + (s.prev ? 1 : 0) + "|" + Math.round(s.buf * 60) + "|" + s.hit + "|" + s.pi + (s.used ? "u" : "");
   }
 
   /** Search over press/release decisions every 1/60 s. { ok, seconds } or { ok:false, x } (furthest x reached).
@@ -581,6 +839,10 @@
     ".cd-sel::before { content: ''; position: absolute; inset: 0; pointer-events: none; background-size: 48px 48px; background-position: var(--px, 0) 0;",
     "  transition: background-position .6s cubic-bezier(.2, .8, .2, 1);",
     "  background-image: linear-gradient(rgb(255 255 255 / .06) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / .06) 1px, transparent 1px); }",
+    ".cd-sel { padding-bottom: clamp(48px, 11vh, 84px); }",
+    // the picker sits at the top, so the lower part shows the level itself (the cover drawn on .cd-mcv)
+    ".cd-sel .cd-mid { flex: 0 0 auto; padding-top: clamp(4px, 3%, 28px); } .cd-sel .cd-hint { margin-bottom: auto; }",
+    ".cd-mcv { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }",
     ".cd-top { position: relative; display: flex; align-items: center; gap: 8px; padding: 14px; flex-wrap: wrap; }",
     ".cd-tabs { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: rgb(0 0 0 / .25); }",
     ".cd-tab { height: 34px; padding: 0 14px; border: 0; border-radius: 9px; font: inherit; color: rgb(255 255 255 / .8); background: transparent; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }",
@@ -707,8 +969,47 @@
     act.append(pracB, playB);
     var dots = h("div", "cd-dots");
     var hint = h("div", "cd-hint", "Spatie of Enter: spelen · pijltjes: ander level");
-    selScr.append(top, mid, bars, act, dots, hint);
+    var menuCv = h("canvas", "cd-mcv");
+    selScr.append(menuCv, top, mid, bars, act, dots, hint);
     root.appendChild(selScr);
+
+    /* Behind the level picker: the chosen level itself, its opening part as you see it right after "Spelen" (portals, spikes,
+       blocks in the level's own colours and backdrop), panning slowly through it, with the cube waiting at the left. */
+    var mctx = menuCv.getContext("2d"), mLast = 0, mT = 0;
+    function coverX(l) {
+      if (l.coverX == null) {
+        var xs = [];
+        [l.spikes, l.blocks, l.portals, l.pads].forEach(function (a) { if (a && a.length) xs.push(a[0].x); });
+        l.coverX = Math.max(0, (xs.length ? Math.min.apply(null, xs) : 6) - 3.5);
+      }
+      return l.coverX;
+    }
+    function menuLoop(now) {
+      if (!alive) return;
+      requestAnimationFrame(menuLoop);
+      var dt = mLast ? Math.min(0.05, (now - mLast) / 1000) : 0;
+      mLast = now;
+      if (selScr.hidden || !selScr.isConnected) return;
+      var r = menuCv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1), W = Math.round(r.width * dpr), H = Math.round(r.height * dpr);
+      if (W < 10 || H < 10) return;
+      if (menuCv.width !== W || menuCv.height !== H) { menuCv.width = W; menuCv.height = H; }
+      if (!reducedMotion) mT += dt;
+      // the ground near the bottom, about five rows of level between it and the last line of the picker
+      var free = (hint.getBoundingClientRect().bottom - r.top) * dpr, groundY = H * 0.93;
+      var S = Math.max(H / 16, Math.min(H / 8, (groundY - free) / 5)), camY = groundY / S - 10.4;
+      var l = levels[sel], pan = reducedMotion ? 0 : (1 - Math.cos(mT * 0.35)) * 4, camX = coverX(l) + pan;
+      var beat = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.cos(mT * Math.PI * 2 * 2.1);
+      mctx.save();
+      paintLevel(mctx, { lv: l, p: palAt(l, camX + W / S / 2), camX: camX, camY: camY, S: S, cw: W, ch: H, t: mT, beat: beat, reduced: reducedMotion });
+      // the cube waiting at the start, then a light shade so the card and the buttons stay readable
+      mctx.translate((2.5 - pan) * S + S / 2, groundY - S / 2);
+      cubeShape(mctx, S, "#7dff1f");
+      mctx.restore();
+      mctx.fillStyle = "rgba(0,0,0,.22)"; mctx.fillRect(0, 0, W, H);
+    }
+    var reducedMotion = false;
+    try { reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { /* fine */ }
+    requestAnimationFrame(menuLoop);
 
     function barRow(label, v, prac) {
       var r = h("div", "cd-barrow"), b = h("div", "cd-bar" + (prac ? " cd-bar--p" : "")), i = h("i");
@@ -1066,21 +1367,6 @@
       var w = Math.max(320, Math.round(r.width * dpr)), hh = Math.max(180, Math.round(r.height * dpr));
       if (w !== cw || hh !== ch) { cw = canvas.width = w; ch = canvas.height = hh; }
     }
-    function shade(hex, f) {
-      var n = parseInt(hex.slice(1), 16);
-      function c(v) { return Math.max(0, Math.min(255, Math.round(v * f))); }
-      return "rgb(" + c(n >> 16) + "," + c((n >> 8) & 255) + "," + c(n & 255) + ")";
-    }
-    function rgba(hex, a) { var n = parseInt(hex.slice(1), 16); return "rgba(" + (n >> 16) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + a + ")"; }
-    function hash(n) { var v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); }
-    function cubeShape(c, S2, col) {
-      c.fillStyle = col; c.fillRect(-S2 / 2, -S2 / 2, S2, S2);
-      c.fillStyle = "#22e5ff"; c.fillRect(-S2 * 0.34, -S2 * 0.34, S2 * 0.68, S2 * 0.68);
-      c.fillStyle = col; c.fillRect(-S2 * 0.24, -S2 * 0.24, S2 * 0.48, S2 * 0.48);
-      c.strokeStyle = "#000"; c.lineWidth = S2 * 0.07; c.strokeRect(-S2 / 2 + 1, -S2 / 2 + 1, S2 - 2, S2 - 2);
-      c.fillStyle = "#000"; c.fillRect(-S2 * 0.2, -S2 * 0.12, S2 * 0.14, S2 * 0.18); c.fillRect(S2 * 0.06, -S2 * 0.12, S2 * 0.14, S2 * 0.18);
-      c.fillRect(-S2 * 0.2, S2 * 0.14, S2 * 0.4, S2 * 0.06);
-    }
 
     function draw() {
       fit();
@@ -1092,132 +1378,14 @@
       function X(x) { return (x - camX) * S; }
       function Y(y) { return (10.4 - y + camY) * S; }   // camY stays 0: the camera does not follow jumps
       var beat = 0.5 + 0.5 * Math.cos(shown.t * Math.PI * 2 * 2.1), pulse = beat;
-      var g = ctx.createLinearGradient(0, 0, 0, ch);
-      g.addColorStop(0, p.top); g.addColorStop(1, p.bot);
-      ctx.fillStyle = g; ctx.fillRect(-40, -40, cw + 80, ch + 80);
-      var i, k, o, rg;
-      for (i = 0; i < 5; i++) {
-        var lx = ((i * 17.3 - camX * 0.12) % 80 + 80) % 80 - 10, ly = 1.5 + hash(i + 3) * 5, lr = (3 + hash(i) * 3) * S;
-        rg = ctx.createRadialGradient(lx * S, Y(ly), 0, lx * S, Y(ly), lr);
-        rg.addColorStop(0, rgba(p.glow, 0.2 + 0.07 * beat)); rg.addColorStop(1, rgba(p.glow, 0));
-        ctx.fillStyle = rg; ctx.fillRect(lx * S - lr, Y(ly) - lr, lr * 2, lr * 2);
-      }
-      for (i = 0; i < 16; i++) {
-        var stx = ((i * 5.3 - camX * 0.05) % 64 + 64) % 64 - 2;
-        ctx.fillStyle = rgba("#ffffff", 0.18 + 0.3 * hash(i + 40) * (0.6 + 0.4 * Math.sin(shown.t * 2 + i)));
-        ctx.fillRect(stx * S, Y(CEIL - 0.4 - hash(i + 7) * 5.5), S * 0.07, S * 0.07);
-      }
-      [[0.28, 0.5, 2.6, 6.5], [0.5, 0.8, 1.9, 4.2]].forEach(function (L, li) {
-        var cell = L[2], j0 = Math.floor(camX * L[0] / cell) - 1, j1 = j0 + Math.ceil(cw / (S * cell)) + 3;
-        for (var j = j0; j <= j1; j++) {
-          var hx = j * cell - camX * L[0], hh2 = 1.4 + hash(j * 3 + li * 50) * L[3], ww = cell * (0.55 + hash(j * 7 + li) * 0.4);
-          ctx.fillStyle = rgba(p.ground, L[1] * 0.55 + 0.05); ctx.fillRect(hx * S, Y(hh2), ww * S, hh2 * S + 4);
-          ctx.fillStyle = rgba(p.glow, 0.1 + 0.2 * li);
-          for (var wy = 0.6; wy < hh2 - 0.3; wy += 0.8) if (hash(j * 13 + wy * 5 + li) > 0.62) ctx.fillRect((hx + ww * 0.2) * S, Y(wy + 0.5), S * 0.22, S * 0.28);
-        }
-      });
-      rg = ctx.createLinearGradient(0, ch * 0.5, 0, ch);
-      rg.addColorStop(0, rgba(p.bot, 0)); rg.addColorStop(1, rgba(p.bot, 0.55));
-      ctx.fillStyle = rg; ctx.fillRect(0, ch * 0.5, cw, ch * 0.5);
-
-      // the attempt counter hangs in the level itself and scrolls away, like a sign at the start
-      ctx.save();
-      ctx.font = "900 " + Math.round(S * 0.85) + "px system-ui, sans-serif"; ctx.textAlign = "left";
-      ctx.fillStyle = "rgba(255,255,255,.9)"; ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = S * 0.12;
-      ctx.fillText("Poging " + attempt, X(startX + 3), Y(5.4));
-      ctx.restore();
-
-      var gx0 = camX - 1, gx1 = camX + cw / S + 1, cur = gx0;
-      var pl = lv.pits.filter(function (q) { return q.x + q.w > gx0 && q.x < gx1; });
-      var gg = ctx.createLinearGradient(0, Y(0), 0, ch);
-      gg.addColorStop(0, shade(p.ground, 1.9)); gg.addColorStop(0.12, shade(p.ground, 1.25)); gg.addColorStop(1, shade(p.ground, 0.7));
-      ctx.fillStyle = gg;
-      pl.forEach(function (q) {
-        if (q.x > cur) ctx.fillRect(X(cur), Y(0), (q.x - cur) * S, ch);
-        cur = q.x + q.w;
-      });
-      if (cur < gx1) ctx.fillRect(X(cur), Y(0), (gx1 - cur) * S, ch);
-      ctx.fillStyle = shade(p.ground, 1.1); ctx.fillRect(-40, -40, cw + 80, Y(CEIL) + 40);
-      ctx.strokeStyle = "rgba(255,255,255,.12)"; ctx.lineWidth = Math.max(1, S * 0.03);
-      ctx.beginPath();
-      for (var tx0 = Math.floor(gx0); tx0 < gx1; tx0++) {
-        var inP = pl.some(function (q) { return tx0 > q.x && tx0 < q.x + q.w; });
-        if (!inP) { ctx.moveTo(X(tx0), Y(0)); ctx.lineTo(X(tx0), ch); }
-      }
-      ctx.moveTo(0, Y(-0.35)); ctx.lineTo(cw, Y(-0.35));
-      ctx.stroke();
-      ctx.save(); ctx.shadowColor = p.glow; ctx.shadowBlur = S * (0.25 + (reduced ? 0.2 : 0.55 * beat * beat));
-      ctx.strokeStyle = p.line; ctx.lineWidth = Math.max(2, S * (0.06 + (reduced ? 0 : 0.03 * beat))); ctx.beginPath();
-      cur = gx0;
-      pl.forEach(function (q) { if (q.x > cur) { ctx.moveTo(X(cur), Y(0)); ctx.lineTo(X(q.x), Y(0)); } cur = q.x + q.w; });
-      if (cur < gx1) { ctx.moveTo(X(cur), Y(0)); ctx.lineTo(X(gx1), Y(0)); }
-      ctx.moveTo(0, Y(CEIL)); ctx.lineTo(cw, Y(CEIL));
-      ctx.stroke(); ctx.restore();
-      var blockBody = shade(p.ground, 1.45);
-      for (k = 0; k < lv.blocks.length; k++) {
-        o = lv.blocks[k];
-        if (o.x1 < gx0) continue;
-        if (o.x > gx1) break;
-        var bx = X(o.x), bw = o.w * S, by = Y(o.y1), bh = o.h * S;
-        ctx.fillStyle = blockBody; ctx.fillRect(bx, by, bw, bh);
-        if (o.half) {
-          ctx.fillStyle = "rgba(255,255,255,.2)"; ctx.fillRect(bx + 1, by + 1, bw - 2, S * 0.07);
-          ctx.strokeStyle = p.line; ctx.lineWidth = Math.max(2, S * 0.06); ctx.strokeRect(bx + 1, by + 1, bw - 2, bh - 2);
-          continue;
-        }
-        for (var cx = 0; cx < o.w; cx++) for (var cy = 0; cy < o.h; cy++) {
-          var cxp = bx + cx * S, cyp = by + cy * S;
-          ctx.fillStyle = rgba(p.glow, 0.13); ctx.fillRect(cxp + S * 0.14, cyp + S * 0.14, S * 0.72, S * 0.72);
-          ctx.fillStyle = "rgba(255,255,255,.2)"; ctx.fillRect(cxp + 1, cyp + 1, S - 2, S * 0.09);
-          ctx.strokeStyle = p.line; ctx.lineWidth = Math.max(2, S * 0.06);
-          ctx.strokeRect(cxp + 1, cyp + 1, S - 2, S - 2);
-          ctx.strokeStyle = rgba(p.glow, 0.55); ctx.lineWidth = Math.max(1, S * 0.03);
-          ctx.strokeRect(cxp + S * 0.14, cyp + S * 0.14, S * 0.72, S * 0.72);
-        }
-      }
-      for (k = 0; k < lv.spikes.length; k++) {
-        o = lv.spikes[k];
-        if (o.x + 1 < gx0) continue;
-        if (o.x > gx1) break;
-        var sx0 = X(o.x), yb = o.up ? Y(o.y) : Y(o.y + 1), dirS = o.up ? -1 : 1;
-        ctx.beginPath(); ctx.moveTo(sx0 + S * 0.05, yb); ctx.lineTo(sx0 + S * 0.5, yb + dirS * S * 0.9); ctx.lineTo(sx0 + S * 0.95, yb); ctx.closePath();
-        var sg = ctx.createLinearGradient(0, yb, 0, yb + dirS * S * 0.9);
-        sg.addColorStop(0, "#05060c"); sg.addColorStop(1, shade(p.ground, 0.9));
-        ctx.fillStyle = sg; ctx.fill();
-        ctx.save(); ctx.shadowColor = p.glow; ctx.shadowBlur = S * 0.18;
-        ctx.strokeStyle = p.line; ctx.lineWidth = Math.max(2, S * 0.07); ctx.lineJoin = "round"; ctx.stroke(); ctx.restore();
-        ctx.beginPath(); ctx.moveTo(sx0 + S * 0.3, yb - dirS * S * 0.02); ctx.lineTo(sx0 + S * 0.5, yb + dirS * S * 0.5); ctx.lineTo(sx0 + S * 0.7, yb - dirS * S * 0.02); ctx.closePath();
-        ctx.fillStyle = rgba(p.glow, 0.28); ctx.fill();
-      }
-      for (k = 0; k < lv.pads.length; k++) {
-        o = lv.pads[k];
-        if (o.x + 1 < gx0) continue;
-        if (o.x > gx1) break;
-        ctx.save(); ctx.shadowColor = "#ffe14a"; ctx.shadowBlur = S * 0.45;
-        if (o.t === "pad") {
-          ctx.fillStyle = "#ffe14a"; ctx.beginPath(); ctx.moveTo(X(o.x) + S * 0.08, Y(o.y)); ctx.lineTo(X(o.x) + S * 0.92, Y(o.y)); ctx.lineTo(X(o.x) + S * 0.8, Y(o.y + 0.26)); ctx.lineTo(X(o.x) + S * 0.2, Y(o.y + 0.26)); ctx.closePath(); ctx.fill();
-          ctx.strokeStyle = "#fff"; ctx.lineWidth = S * 0.04; ctx.beginPath(); ctx.moveTo(X(o.x) + S * 0.3, Y(o.y + 0.5 + 0.1 * beat)); ctx.lineTo(X(o.x) + S * 0.5, Y(o.y + 0.7 + 0.1 * beat)); ctx.lineTo(X(o.x) + S * 0.7, Y(o.y + 0.5 + 0.1 * beat)); ctx.stroke();
-        } else {
-          rg = ctx.createRadialGradient(X(o.x) + S * 0.5, Y(o.y + 0.5), 0, X(o.x) + S * 0.5, Y(o.y + 0.5), S * 0.4);
-          rg.addColorStop(0, "rgba(255,240,150,.9)"); rg.addColorStop(1, "rgba(255,225,74,.15)");
-          ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(X(o.x) + S * 0.5, Y(o.y + 0.5), S * (0.3 + 0.04 * pulse), 0, 7); ctx.fill();
-          ctx.strokeStyle = "#ffe14a"; ctx.lineWidth = S * 0.08; ctx.stroke();
-        }
+      paintLevel(ctx, { lv: lv, p: p, camX: camX, camY: camY, S: S, cw: cw, ch: ch, t: shown.t, beat: beat, reduced: reduced, mid: function () {
+        // the attempt counter hangs in the level itself and scrolls away, like a sign at the start
+        ctx.save();
+        ctx.font = "900 " + Math.round(S * 0.85) + "px system-ui, sans-serif"; ctx.textAlign = "left";
+        ctx.fillStyle = "rgba(255,255,255,.9)"; ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = S * 0.12;
+        ctx.fillText("Poging " + attempt, X(startX + 3), Y(5.4));
         ctx.restore();
-      }
-      var PCOL = { cube: "#5dff8a", ship: "#ff62d6", ball: "#ff9a3d", "g-": "#4ab3ff", "g+": "#ffe14a", fast: "#ff4a4a", slow: "#8a8a8a" };
-      for (k = 0; k < lv.portals.length; k++) {
-        o = lv.portals[k];
-        if (o.x + 1 < gx0) continue;
-        if (o.x > gx1) break;
-        var pc = PCOL[o.k] || "#fff", cyy = o.k === "g-" || o.k === "g+" ? 4.6 : 2, pcx = X(o.x) + S * 0.5;
-        rg = ctx.createLinearGradient(pcx - S * 0.35, 0, pcx + S * 0.35, 0);
-        rg.addColorStop(0, rgba(pc, 0.05)); rg.addColorStop(0.5, rgba(pc, 0.38)); rg.addColorStop(1, rgba(pc, 0.05));
-        ctx.fillStyle = rg; ctx.beginPath(); ctx.ellipse(pcx, Y(cyy), S * 0.35, S * 1.5, 0, 0, 7); ctx.fill();
-        ctx.save(); ctx.shadowColor = pc; ctx.shadowBlur = S * 0.55;
-        ctx.strokeStyle = pc; ctx.lineWidth = S * 0.14; ctx.beginPath(); ctx.ellipse(pcx, Y(cyy), S * 0.35, S * 1.5, 0, 0, 7); ctx.stroke(); ctx.restore();
-        ctx.strokeStyle = rgba("#ffffff", 0.55); ctx.lineWidth = S * 0.04; ctx.beginPath(); ctx.ellipse(pcx, Y(cyy), S * 0.2, S * (1.15 + 0.1 * beat), 0, 0, 7); ctx.stroke();
-      }
+      } });
       checkpoints.forEach(function (c) {
         ctx.fillStyle = "#7dffb2";
         var cx2 = X(c.x) + S * 0.5, cy2 = Y(c.y + 1.4);
@@ -1274,7 +1442,7 @@
     nameIn.setAttribute("aria-label", "Naam van je level");
     var palSel = h("select");
     palSel.setAttribute("aria-label", "Startkleur");
-    PALS.forEach(function (p, i) { var o = h("option", null, "Startkleur " + (i + 1)); o.value = String(i); palSel.appendChild(o); });
+    PALS.slice(0, EDIT_PALS).forEach(function (p, i) { var o = h("option", null, "Startkleur " + (i + 1)); o.value = String(i); palSel.appendChild(o); });
     var undoB = ibtn("cd-b cd-b--ico", "undo", "Ongedaan maken (Ctrl+Z)"), redoB = ibtn("cd-b cd-b--ico", "redo", "Opnieuw doen (Ctrl+Y)");
     var saveB = ibtn("cd-b", "save", "Opslaan op dit toestel", "Opslaan"), loadB = ibtn("cd-b", "folder", "Een opgeslagen level laden", "Laden");
     var checkB = ibtn("cd-b", "check", "Controleren of het haalbaar is", "Haalbaar?"), upB = ibtn("cd-b", "upload", "Uploaden naar het forum", "Uploaden");
@@ -1336,9 +1504,9 @@
       });
       Object.keys(v.k || {}).forEach(function (x) {
         var n = v.k[x];
-        if (/^\d{1,3}$/.test(x) && +x < MAX_COLS && n === Math.floor(n) && n >= 0 && n < PALS.length) draft.k[x] = n;
+        if (/^\d{1,3}$/.test(x) && +x < MAX_COLS && n === Math.floor(n) && n >= 0 && n < EDIT_PALS) draft.k[x] = n;
       });
-      draft.p = Math.abs(Math.floor(Number(v.p))) % PALS.length || 0;
+      draft.p = Math.abs(Math.floor(Number(v.p))) % EDIT_PALS || 0;
       draft.name = String(v.name || "").slice(0, 40);
       nameIn.value = draft.name;
       palSel.value = String(draft.p);

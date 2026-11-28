@@ -43,6 +43,11 @@
       files: ["hub-games.js", "hub.js"],
       ready: function () { return typeof window.sscHubOpen === "function"; },
     },
+    // The settings window: only when the gear is clicked (content.js renderSettings).
+    settingswin: {
+      files: ["settings-window.js"],
+      ready: function () { return !!window.sscSettingsWindow; },
+    },
     welcome: {
       files: ["welcome.js"],
       ready: function () { return !!window.sscWelcome; },
@@ -63,14 +68,16 @@
     },
     // The puzzle games of the Arcade, one module each (the map and word lists only load for the game that needs them).
     "pz-wordle": { files: ["puzzles/kit.js", "puzzles/words.js", "puzzles/wordle.js"], ready: function () { return !!(window.sscHubGames && window.sscHubGames.wordle); } },
-    "pz-krillion": { files: ["puzzles/kit.js", "puzzles/krillion-data.js", "puzzles/krillion.js"], ready: function () { return !!(window.sscHubGames && window.sscHubGames.krillion); } },
-    "pz-farflung": { files: ["puzzles/kit.js", "puzzles/world.js", "puzzles/farflung-data.js", "puzzles/farflung.js"], ready: function () { return !!(window.sscHubGames && window.sscHubGames.farflung); } },
-    "pz-perceptle": { files: ["puzzles/kit.js", "puzzles/perceptle.js"], ready: function () { return !!(window.sscHubGames && window.sscHubGames.perceptle); } },
-    "pz-fermi": { files: ["puzzles/kit.js", "puzzles/fermi-data.js", "puzzles/fermi.js"], ready: function () { return !!(window.sscHubGames && window.sscHubGames.fermi); } },
     // Dino and Blokken, opened from the Arcade.
     arcade3: {
-      files: ["hub-arcade3.js"],
-      ready: function () { return !!(window.sscHubGames && window.sscHubGames.dino && window.sscHubGames.blocks); },
+      files: ["arcade-art.js", "hub-arcade3.js"],
+      ready: function () { var g = window.sscHubGames; return !!(g && g.dino && g.blocks && g.sweeper && g.fladder && g.oversteek); },
+    },
+    // Oversteek in 3D: three.js (vendor, MIT) plus the 3D views; the rules come from arcade3.
+    arcade3d: {
+      needs: ["arcade3"],
+      files: ["vendor/three.min.js", "arcade-models.js", "hub-arcade3d.js"],
+      ready: function () { var g = window.sscHubGames; return !!(g && g.oversteek && g.oversteek.is3d); },
     },
     // Forum for class 5D-TWE: levels for Cube Dash and complete themes, with votes; the owner approves themes.
     forum: {

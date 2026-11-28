@@ -95,7 +95,10 @@
   var S = 4;              // css pixels per art pixel
   var EYE = 0.42;         // the krill's height on screen (share of the height)
   var SPR = {
-    krill: ["....rrrr...", "..rrrrrrrr.", ".rrrrrrrrkr", "rrRrrrrrrrr", "r..r.r.r.r.", "..r.r.r.r.."],
+    // the small one rides on the boat; under water the big one swims (two leg frames)
+    krillBoat: ["....rrrr...", "..rrrrrrrr.", ".rrrrrrrrkr", "rrRrrrrrrrr", "r..r.r.r.r.", "..r.r.r.r.."],
+    krill: ["......................AA", "...................AAA..", "........RRRRRRRR..A.....", "......RRrrrrrrrrRA......", "....RRrrrrrrrrrrrrRAAAA.", "...RrrrrrrrrrrrrrrrWk...", "..RrrDrrrDrrrDrrrrrkkr..", ".DrrrrDrrrDrrrDrrrrrr...", "DD.DDDDDDDDDDDDDDDD.....", "D...L.L.L.L.L.L.L.LL....", "...L.L.L.L.L.L.L........"],
+    krill2: ["......................AA", "...................AAA..", "........RRRRRRRR..A.....", "......RRrrrrrrrrRA......", "....RRrrrrrrrrrrrrRAAAA.", "...RrrrrrrrrrrrrrrrWk...", "..RrrDrrrDrrrDrrrrrkkr..", ".DrrrrDrrrDrrrDrrrrrr...", "DD.DDDDDDDDDDDDDDDD.....", "D..L.L.L.L.L.L.L.L.L....", "....L.L.L.L.L.L.L......."],
     boat: ["..........m.............", "..........mff...........", "..........mfff..........", "..........mffff.........", "..........m.............",
       "bbbbbbbbbbbbbbbbbbbbbbbb", ".bwwwwwwwwwwwwwwwwwwwwb.", "..bbbbbbbbbbbbbbbbbbbb..", "...bbbbbbbbbbbbbbbbbb..."],
     fish: ["o..oooo..", "ooooooooo", "ooooooooko", "ooooooooo", "o..oooo.."],
@@ -103,9 +106,14 @@
     jelly: [".jjjjj.", "jjJjjjj", "jjjjjjj", "j.j.j.j", "j.j.j.j", ".j...j."],
     angler: ["......l...", ".....a....", "..aaaaa...", ".aaaaaaaa.", "aaaaaaaaka", ".aawawaaa.", "..aaaaa..."],
     cloud: ["...wwww....", ".wwwwwwww..", "wwwwwwwwwww", ".wwwwwwwww."],
+    // a whale far off in the twilight zone and a squid in the deep (own sprites, facing right like the fish)
+    whale: [".......vvvvvvvvv..........", "....vvvvvvvvvvvvvvvv......", "..vvvvvvvvvvvvvvvvvvvvv...", "vvvvvvvvvvvvvvvvvvvvkvvvv.",
+      ".vvvvvvvvvvvvvvvvvvvvvvvvv", "..vvvvvvvvvggggggggggggggg.", "..vv.vvvv....gggggggggg...", ".vv...vv.................."],
+    squid: ["..sss..", ".sssss.", ".sssss.", ".sksks.", ".sssss.", "s.s.s.s", "s.s.s.s", ".s...s.", "s.....s"],
   };
   var PAL = { r: "#e8434b", R: "#ff8a8f", k: "#111", m: "#6b4a2b", f: "#e8434b", b: "#5a3a22", w: "#f4f4f4", o: "#f2b134", j: "#ff8fd6", J: "#ffd1f0",
-    a: "#3b4a6b", l: "#fff27a" };
+    a: "#3b4a6b", l: "#fff27a", v: "#22406a", g: "#5d84b3", s: "#c2416b",
+    D: "#a8283a", A: "#ff9aa2", L: "#ff7f8a", W: "#fff" };
   function sprite(g, rows, x, y, flip, pal) {
     pal = pal || PAL;
     for (var r = 0; r < rows.length; r++) for (var c = 0; c < rows[r].length; c++) {
@@ -265,7 +273,7 @@
     }
 
     /* ---------- canvas scene ---------- */
-    var W = 0, H = 0, CW = 0, CH = 0, snow = [], bubbles = [], fish = [], t0 = performance.now();
+    var W = 0, H = 0, CW = 0, CH = 0, snow = [], glow = [], bubbles = [], fish = [], t0 = performance.now();
     function resize() {
       CW = root.clientWidth; CH = root.clientHeight;
       W = Math.max(1, Math.ceil(CW / S)); H = Math.max(1, Math.ceil(CH / S));
@@ -273,6 +281,8 @@
       g.imageSmoothingEnabled = false;
       snow = [];
       for (var i = 0; i < Math.round(W * H / 260); i++) snow.push({ x: Math.random() * W, y: Math.random() * H, s: Math.random() < 0.2 ? 2 : 1 });
+      glow = [];
+      for (i = 0; i < Math.round(W * H / 700); i++) glow.push({ x: Math.random() * W, y: Math.random() * H, p: Math.random() * 7, c: Math.random() < 0.6 ? "127,247,224" : "168,184,255" });
     }
     try { var ro = new ResizeObserver(resize); ro.observe(root); L.off(function () { ro.disconnect(); }); } catch (e) { L.on(window, "resize", resize); }
     resize();
@@ -328,7 +338,7 @@
         // the boat (and the krill on deck before the dive)
         var bx = Math.round(W * 0.5 - 12), by = Math.round(sy - 7 + Math.sin(t * 1.6) * 0.6);
         sprite(g, SPR.boat, bx, by, false);
-        if (state === "intro") sprite(g, SPR.krill, bx + 5, by + 0, false);
+        if (state === "intro") sprite(g, SPR.krillBoat, bx + 5, by + 0, false);
       }
       // marine snow drifts with the dive
       g.fillStyle = "rgba(220,236,255,.35)";
@@ -337,11 +347,27 @@
         if (p.y < 0) p.y += H; if (p.y >= H) p.y -= H;
         if (rowDepth(p.y) > 4) g.fillRect(p.x | 0, p.y | 0, p.s, p.s);
       });
-      // fish, by depth
-      if (!calm && Math.random() < 0.012 && fish.length < 6 && cam > 0) {
-        var fd = cam + (Math.random() - 0.5) * CH / PXM, left = Math.random() < 0.5;
-        var type = fd < 250 ? (Math.random() < 0.5 ? "fish" : "tiny") : fd < 1500 ? (Math.random() < 0.6 ? "tiny" : "jelly") : (Math.random() < 0.5 ? "angler" : "jelly");
-        if (fd > 5) fish.push({ d: fd, x: left ? -12 : W + 2, vx: (left ? 1 : -1) * (0.15 + Math.random() * 0.25), type: type, n: type === "tiny" ? 3 : 1 });
+      // below the twilight zone living things light up: little sparks that pulse and drift with the dive
+      if (cam > 500) {
+        var gk = Math.min(1, (cam - 500) / 1500);
+        glow.forEach(function (p) {
+          p.y -= dv; if (p.y < 0) p.y += H; if (p.y >= H) p.y -= H;
+          if (rowDepth(p.y) < 700) return;
+          var a = gk * Math.max(0, Math.sin(t * 1.7 + p.p)) * 0.85;
+          if (a < 0.05) return;
+          g.fillStyle = "rgba(" + p.c + "," + (a * 0.25).toFixed(2) + ")"; g.fillRect((p.x | 0) - 1, (p.y | 0) - 1, 3, 3);
+          g.fillStyle = "rgba(" + p.c + "," + a.toFixed(2) + ")"; g.fillRect(p.x | 0, p.y | 0, 1, 1);
+        });
+      }
+      // sea life, by depth: schools near the surface, a whale now and then in the twilight, squid and anglers in the dark
+      if (!calm && Math.random() < 0.025 && fish.length < 8 && cam > 0) {
+        var fd = cam + (Math.random() - 0.5) * CH / PXM, left = Math.random() < 0.5, rr = Math.random(), type;
+        if (fd < 250) type = rr < 0.4 ? "fish" : rr < 0.75 ? "school" : "tiny";
+        else if (fd < 1200) type = rr < 0.35 ? "tiny" : rr < 0.7 ? "jelly" : rr < 0.85 && !fish.some(function (f) { return f.type === "whale"; }) ? "whale" : "squid";
+        else type = rr < 0.35 ? "angler" : rr < 0.65 ? "jelly" : "squid";
+        var n = type === "school" ? 5 : type === "tiny" ? 3 : 1, sp = type === "whale" ? 0.07 + Math.random() * 0.05 : 0.15 + Math.random() * 0.25;
+        if (type === "school") type = "tiny";
+        if (fd > 5) fish.push({ d: fd, x: left ? -30 : W + 2, vx: (left ? 1 : -1) * sp, type: type, n: n });
       }
       fish = fish.filter(function (f) {
         f.x += f.vx;
@@ -351,8 +377,8 @@
       });
       // the krill and its bubbles
       if (state !== "intro") {
-        var kx = Math.round(W * 0.5 - 5), ky = Math.round(CH * EYE / S - 3 + Math.sin(t * 2.4) * 0.8);
-        if (!calm && Math.random() < (Math.abs(dv) > 0.2 ? 0.3 : 0.05)) bubbles.push({ x: kx + 9, y: ky, a: Math.random() * 6 });
+        var kx = Math.round(W * 0.5 - 12), ky = Math.round(CH * EYE / S - 6 + Math.sin(t * 2.4) * 0.8);
+        if (!calm && Math.random() < (Math.abs(dv) > 0.2 ? 0.3 : 0.05)) bubbles.push({ x: kx + 20, y: ky + 4, a: Math.random() * 6 });
         bubbles = bubbles.filter(function (b) {
           b.y -= 0.35 + dv; b.x += Math.sin(t * 4 + b.a) * 0.15;
           if (rowDepth(b.y) > 0) { g.fillStyle = "rgba(200,235,255,.6)"; g.fillRect(b.x | 0, b.y | 0, 1, 1); }
@@ -360,11 +386,12 @@
         });
         // in the dark the krill carries its own glow
         if (cam > 500) {
-          var gl = g.createRadialGradient(kx + 5, ky + 3, 1, kx + 5, ky + 3, 26);
+          var gl = g.createRadialGradient(kx + 12, ky + 6, 1, kx + 12, ky + 6, 32);
           gl.addColorStop(0, "rgba(255,140,170," + Math.min(0.32, (cam - 500) / 3000) + ")"); gl.addColorStop(1, "rgba(255,140,170,0)");
-          g.fillStyle = gl; g.fillRect(kx - 22, ky - 24, 54, 54);
+          g.fillStyle = gl; g.fillRect(kx - 20, ky - 26, 64, 64);
         }
-        sprite(g, SPR.krill, kx, ky, false);
+        // legs paddle faster while it sinks
+        sprite(g, Math.floor(t * (Math.abs(dv) > 0.2 ? 10 : 4)) % 2 && !calm ? SPR.krill2 : SPR.krill, kx, ky, false);
       }
       world.style.transform = "translateY(" + (-cam * PXM).toFixed(1) + "px)";
       var shown = Math.max(0, Math.round(cam));
