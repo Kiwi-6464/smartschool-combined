@@ -55,4 +55,13 @@ for (const seed of [11, 22, 33, 44, 55]) {
   }
   assert(!g.over, "bot survives seed " + seed + " (died at " + Math.floor(g.score) + ")");
 }
+// pressing jump up to 0.1 s before landing still jumps; earlier than that does not
+for (const [early, want] of [[0.07, 2], [0.2, 1]]) {
+  g = D.newGame(6);
+  const land = () => (g.vy + Math.sqrt(g.vy * g.vy + 2 * 2400 * g.y)) / 2400; // seconds until the ground
+  D.step(g, 1 / 120, { jump: true });
+  while (g.vy > 0 || land() > early) { g.obs = []; D.step(g, 1 / 120, { jump: g.vy > 0 }); }
+  for (let i = 0; i < 40; i++) { g.obs = []; D.step(g, 1 / 120, { jump: i < 3 }); }
+  assert(g.jumps === want, "jump buffer " + early + " s: " + g.jumps + " jumps");
+}
 console.log("dino: ok");

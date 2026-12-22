@@ -494,15 +494,24 @@
     board.tabIndex = 0;
     board.setAttribute("role", "application");
     board.setAttribute("aria-label", "2048. Pijltjes of WASD om de tegels te schuiven.");
-    for (var i = 0; i < G * G; i++) board.appendChild(h("i", "ssc-gm-slot"));
+    for (var i = 0; i < G * G; i++) {
+      var slot = h("i", "ssc-gm-slot");
+      slot.style.setProperty("--r", String((i / G) | 0));
+      slot.style.setProperty("--c", String(i % G));
+      board.appendChild(slot);
+    }
     var veil = h("div", "ssc-gm-veil");
     veil.setAttribute("data-off", "1");
     var veilTitle = h("div", "ssc-gm-veil-title", "");
     var veilSub = h("div", "ssc-gm-veil-sub", "");
+    var veilBtn = h("button", "ssc-gm-veil-btn", "");
+    veilBtn.type = "button";
     veil.appendChild(veilTitle);
     veil.appendChild(veilSub);
+    veil.appendChild(veilBtn);
     board.appendChild(veil);
     body.appendChild(board);
+    var queue = []; // moves pressed while the tiles still slide; they follow right after
 
     var grid; // grid[r][c] = tile | null (G × G)
     var tiles = []; // every tile with a DOM node
@@ -523,7 +532,7 @@
 
     function paintTile(tile) {
       tile.node.textContent = String(tile.value);
-      tile.node.setAttribute("data-v", String(Math.min(tile.value, 4096)));
+      tile.node.setAttribute("data-v", String(Math.min(tile.value, 8192)));
       tile.node.style.setProperty("--r", String(tile.r));
       tile.node.style.setProperty("--c", String(tile.c));
       tile.node.setAttribute("data-len", String(String(tile.value).length));
@@ -559,6 +568,7 @@
       score = 0;
       earned = 0;
       carry = 0;
+      queue = [];
       coinBox.value.textContent = "+0";
       won = false;
       scoreBox.value.textContent = "0";
@@ -610,9 +620,14 @@
 
     /** Slide every line towards [dx, dy]; merges pair up once per move. */
     function move(dx, dy) {
-      if (busy || frozen(board)) return;
+      if (frozen(board) || !veil.hasAttribute("data-off")) return;
+      if (busy) {
+        if (queue.length < 2) queue.push([dx, dy]);
+        return;
+      }
       var moved = false;
       var gained = 0;
+      var fx = window.sscHubFx;
       var removals = [];
       var order = [];
       for (var i = 0; i < G; i++) order.push(i);
@@ -679,7 +694,14 @@
       }
       score += gained;
       scoreBox.value.textContent = String(score);
+      if (fx) {
+        if (gained) fx.tone(180 + 42 * Math.log2(gained), 0.14, "triangle", 0.06, 230 + 60 * Math.log2(gained), 0.07);
+        else fx.tone(170, 0.05, "sine", 0.035, 130);
+      }
       if (gained) {
+        var plus = h("i", "ssc-gm-plus", "+" + gained);
+        scoreBox.node.appendChild(plus);
+        api.later(function () { plus.remove(); }, 700);
         scoreBox.node.setAttribute("data-gain", "1");
         api.later(function () {
           scoreBox.node.removeAttribute("data-gain");
@@ -702,8 +724,10 @@
           if (m.keep.value === 2048 && !won) {
             won = true;
             veilTitle.textContent = "2048!";
-            veilSub.textContent = "Gewonnen · klik om verder te spelen";
+            veilSub.textContent = "Gewonnen! Hoe ver kom je nog?";
+            veilBtn.textContent = "Verder spelen";
             veil.removeAttribute("data-off");
+            if (fx) { fx.win(true); fx.confetti(board, 130); }
           }
         });
         tiles.forEach(function (t) {
@@ -712,10 +736,17 @@
         spawn();
         busy = false;
         persist();
+        if (queue.length) {
+          var q = queue.shift();
+          move(q[0], q[1]);
+        }
         if (!canMove()) {
           veilTitle.textContent = "Geen zetten meer";
-          veilSub.textContent = "Score " + score + " · klik op ↻ voor een nieuw spel";
+          veilSub.textContent = "Score " + score + (score >= best && score ? ", een nieuw record!" : "");
+          veilBtn.textContent = "Nieuw spel";
           veil.removeAttribute("data-off");
+          queue = [];
+          if (fx) fx.lose();
         }
       }, 120);
     }
@@ -725,15 +756,21 @@
       tile.node.style.setProperty("--c", String(tile.c));
     }
 
-    board.addEventListener("keydown", function (e) {
-      var d = KEY_DIR[e.key];
-      if (!d) return;
+    // On the start page the board must have the focus; in the Hub (a shadow root) the keys always work.
+    function onKey(e) {
+      var d = KEY_DIR[e.key], t = (e.composedPath && e.composedPath()[0]) || e.target;
+      if (!d || !board.isConnected || e.ctrlKey || e.metaKey || e.altKey || (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      if (t !== board && board.getRootNode() === document) return;
       e.preventDefault();
       move(d[0], d[1]);
-    });
-    board.addEventListener("click", function () {
+    }
+    document.addEventListener("keydown", onKey);
+    api.onDispose(function () { document.removeEventListener("keydown", onKey); });
+    board.addEventListener("click", function () { board.focus(); });
+    veilBtn.addEventListener("click", function () {
+      if (canMove()) veil.setAttribute("data-off", "1");
+      else newGame();
       board.focus();
-      if (won && !veil.hasAttribute("data-off") && canMove()) veil.setAttribute("data-off", "1");
     });
     onSwipe(board, function (d) {
       move(d[0], d[1]);
@@ -782,40 +819,39 @@
     ".ssc-wg-card .ssc-gm-veil-title { font-size: 22px; font-weight: 900; letter-spacing: .02em; text-shadow: 0 1px 3px rgba(0,0,0,.8); }",
     ".ssc-wg-card .ssc-gm-veil-sub { font-size: 11.5px; font-weight: 600; opacity: .9; text-shadow: 0 1px 3px rgba(0,0,0,.8); }",
     /* 2048 */
-    ".ssc-wg-card .ssc-gm-board { --gap: 7px; display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(5, 1fr);",
-    "  gap: var(--gap); padding: var(--gap); box-sizing: border-box; background: linear-gradient(160deg, #2a2f3a, #1a1e26); }",
+    ".ssc-wg-card .ssc-gm-board { container-type: inline-size; background: #182338; } .ssc-wg-card .ssc-gm-board > * { --gap: 1.9cqw; }",
+    ".ssc-wg-card .ssc-gm-slot { position: absolute; left: var(--gap); top: var(--gap); width: calc((100cqw - var(--gap) * 6) / 5); height: calc((100cqw - var(--gap) * 6) / 5);",
+    "  transform: translate(calc(var(--c) * (100% + var(--gap))), calc(var(--r) * (100% + var(--gap)))); border-radius: 2cqw; background: #24324c; }",
     ".ssc-wg-card .ssc-gm-board[data-nudge='x'] { animation: ssc-gm-nudge-x .16s ease; }",
     ".ssc-wg-card .ssc-gm-board[data-nudge='y'] { animation: ssc-gm-nudge-y .16s ease; }",
-    "@keyframes ssc-gm-nudge-x { 50% { transform: translateX(3px); } }",
-    "@keyframes ssc-gm-nudge-y { 50% { transform: translateY(3px); } }",
-    ".ssc-wg-card .ssc-gm-slot { border-radius: 8px; background: rgba(255,255,255,.06); box-shadow: inset 0 2px 4px rgba(0,0,0,.35); }",
-    ".ssc-wg-card .ssc-gm-tile { position: absolute; left: var(--gap); top: var(--gap); z-index: 2;",
-    "  width: calc((100% - var(--gap) * 6) / 5); height: calc((100% - var(--gap) * 6) / 5);",
-    "  transform: translate(calc(var(--c) * (100% + var(--gap))), calc(var(--r) * (100% + var(--gap))));",
-    "  transition: transform .12s ease-in-out; display: grid; place-items: center; border-radius: 8px;",
-    "  font-weight: 900; font-size: clamp(12px, 1.8vw, 20px); font-variant-numeric: tabular-nums; color: #3b2f22;",
-    "  background: #eee4da; box-shadow: inset 0 -3px 0 rgba(0,0,0,.14), inset 0 1px 0 rgba(255,255,255,.5), 0 3px 8px rgba(0,0,0,.25); }",
-    ".ssc-wg-card .ssc-gm-tile[data-len='3'] { font-size: clamp(12px, 1.8vw, 20px); }",
-    ".ssc-wg-card .ssc-gm-tile[data-len='4'] { font-size: clamp(9px, 1.3vw, 14px); }",
-    ".ssc-wg-card .ssc-gm-tile[data-len='5'], .ssc-wg-card .ssc-gm-tile[data-len='6'], .ssc-wg-card .ssc-gm-tile[data-len='7'] { font-size: clamp(7px, 1vw, 11px); letter-spacing: -.04em; }",
-    ".ssc-wg-card .ssc-gm-tile[data-new='1'] { animation: ssc-gm-appear .18s .1s ease-out both; }",
-    ".ssc-wg-card .ssc-gm-tile[data-pop='1'] { animation: ssc-gm-pop .18s ease-out; z-index: 3; }",
-    "@keyframes ssc-gm-appear { from { opacity: 0; scale: .3; } to { opacity: 1; scale: 1; } }",
-    "@keyframes ssc-gm-pop { 50% { scale: 1.16; } }",
-    ".ssc-wg-card .ssc-gm-tile[data-v='4'] { background: #ede0c8; }",
-    ".ssc-wg-card .ssc-gm-tile[data-v='8'] { background: linear-gradient(160deg, #f6b47c, #f2944f); color: #fff; }",
-    ".ssc-wg-card .ssc-gm-tile[data-v='16'] { background: linear-gradient(160deg, #f89a6b, #f47b3f); color: #fff; }",
-    ".ssc-wg-card .ssc-gm-tile[data-v='32'] { background: linear-gradient(160deg, #fa8366, #f05f45); color: #fff; }",
-    ".ssc-wg-card .ssc-gm-tile[data-v='64'] { background: linear-gradient(160deg, #f8664a, #e8402a); color: #fff; }",
-    ".ssc-wg-card .ssc-gm-tile[data-v='128'] { background: linear-gradient(160deg, #f4dc7e, #e9c94f); color: #fff; box-shadow: 0 0 14px rgba(243,215,116,.45), inset 0 -3px 0 rgba(0,0,0,.12); }",
-    ".ssc-wg-card .ssc-gm-tile[data-v='256'] { background: linear-gradient(160deg, #f3d86c, #e6c23a); color: #fff; box-shadow: 0 0 18px rgba(243,215,116,.55), inset 0 -3px 0 rgba(0,0,0,.12); }",
-    ".ssc-wg-card .ssc-gm-tile[data-v='512'] { background: linear-gradient(160deg, #f1d35a, #e2b922); color: #fff; box-shadow: 0 0 22px rgba(243,215,116,.65), inset 0 -3px 0 rgba(0,0,0,.12); }",
-    ".ssc-wg-card .ssc-gm-tile[data-v='1024'] { background: linear-gradient(160deg, #8fd3ff, #4a8dff); color: #fff; box-shadow: 0 0 24px rgba(110,168,255,.7), inset 0 -3px 0 rgba(0,0,0,.12); }",
-    ".ssc-wg-card .ssc-gm-tile[data-v='2048'], .ssc-wg-card .ssc-gm-tile[data-v='4096'] {",
-    "  background: linear-gradient(135deg, #ff6bd5, #8a6bff 50%, #3fd2ff); color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.6);",
-    "  box-shadow: 0 0 28px rgba(160,120,255,.8), inset 0 -3px 0 rgba(0,0,0,.15); }",
-    ".ssc-wg-card .ssc-gm-tile[data-v='8'], .ssc-wg-card .ssc-gm-tile[data-v='16'], .ssc-wg-card .ssc-gm-tile[data-v='32'],",
-    ".ssc-wg-card .ssc-gm-tile[data-v='64'], .ssc-wg-card .ssc-gm-tile[data-v='128'], .ssc-wg-card .ssc-gm-tile[data-v='256'],",
-    ".ssc-wg-card .ssc-gm-tile[data-v='512'], .ssc-wg-card .ssc-gm-tile[data-v='1024'] { text-shadow: 0 1px 2px rgba(0,0,0,.35); }",
+    "@keyframes ssc-gm-nudge-x { 50% { transform: translateX(4px); } }",
+    "@keyframes ssc-gm-nudge-y { 50% { transform: translateY(4px); } }",
+    ".ssc-wg-card .ssc-gm-tile { --t: #e8f0fb; --i: #26375a; position: absolute; left: var(--gap); top: var(--gap); z-index: 2; width: calc((100cqw - var(--gap) * 6) / 5); height: calc((100cqw - var(--gap) * 6) / 5);",
+    "  transform: translate(calc(var(--c) * (100% + var(--gap))), calc(var(--r) * (100% + var(--gap)))); transition: transform .1s cubic-bezier(.3, .1, .3, 1); display: grid; place-items: center; border-radius: 2cqw;",
+    "  font-weight: 900; font-size: 7.6cqw; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; color: var(--i); background: var(--t);",
+    "  box-shadow: inset 0 -.8cqw 0 color-mix(in srgb, var(--t) 78%, black), inset 0 .4cqw 0 color-mix(in srgb, var(--t) 70%, white), 0 .6cqw 1.4cqw rgb(0 0 0 / .3); }",
+    ".ssc-wg-card .ssc-gm-tile[data-len='3'] { font-size: 6.3cqw; } .ssc-wg-card .ssc-gm-tile[data-len='4'] { font-size: 5cqw; }",
+    ".ssc-wg-card .ssc-gm-tile[data-len='5'] { font-size: 4.1cqw; } .ssc-wg-card .ssc-gm-tile[data-len='6'], .ssc-wg-card .ssc-gm-tile[data-len='7'] { font-size: 3.3cqw; }",
+    ".ssc-wg-card .ssc-gm-tile[data-new='1'] { animation: ssc-gm-appear .17s ease-out both; }",
+    ".ssc-wg-card .ssc-gm-tile[data-pop='1'] { animation: ssc-gm-pop .2s ease-out; z-index: 3; }",
+    "@keyframes ssc-gm-appear { from { opacity: 0; scale: .3; } }",
+    "@keyframes ssc-gm-pop { 45% { scale: 1.17; } }",
+    ".ssc-wg-card .ssc-gm-tile[data-v='4'] { --t: #c3d9f7; --i: #1c2f52; }",
+    ".ssc-wg-card .ssc-gm-tile[data-v='8'] { --t: #86bdf8; --i: #0d2547; }",
+    ".ssc-wg-card .ssc-gm-tile[data-v='16'] { --t: #4a94f2; --i: #fff; }",
+    ".ssc-wg-card .ssc-gm-tile[data-v='32'] { --t: #3a66dc; --i: #fff; }",
+    ".ssc-wg-card .ssc-gm-tile[data-v='64'] { --t: #6548d6; --i: #fff; }",
+    ".ssc-wg-card .ssc-gm-tile[data-v='128'] { --t: #9440d0; --i: #fff; }",
+    ".ssc-wg-card .ssc-gm-tile[data-v='256'] { --t: #c93cae; --i: #fff; }",
+    ".ssc-wg-card .ssc-gm-tile[data-v='512'] { --t: #e83f72; --i: #fff; }",
+    ".ssc-wg-card .ssc-gm-tile[data-v='1024'] { --t: #f4623a; --i: #fff; }",
+    ".ssc-wg-card .ssc-gm-tile[data-v='2048'] { --t: #ffb51f; --i: #3d2500; }",
+    ".ssc-wg-card .ssc-gm-tile[data-v='4096'] { --t: #17b987; --i: #fff; }",
+    ".ssc-wg-card .ssc-gm-tile[data-v='8192'] { --t: #14161f; --i: #ffd35c; }",
+    ".ssc-wg-card .ssc-gm-tile[data-v='2048'], .ssc-wg-card .ssc-gm-tile[data-v='4096'], .ssc-wg-card .ssc-gm-tile[data-v='8192'] { box-shadow: inset 0 -.8cqw 0 color-mix(in srgb, var(--t) 78%, black), 0 0 4cqw var(--t); }",
+    ".ssc-wg-card .ssc-gm-stat { position: relative; } .ssc-gm-plus { position: absolute; left: 50%; top: 0; font-style: normal; font-weight: 900; color: #2fbf7f; pointer-events: none; animation: ssc-gm-plus .7s ease-out forwards; }",
+    "@keyframes ssc-gm-plus { from { transform: translate(-50%, 0); } to { transform: translate(-50%, -30px); opacity: 0; } }",
+    ".ssc-wg-card .ssc-gm-veil-btn { margin-top: 12px; padding: 12px 24px; border: 0; border-radius: 12px; font: inherit; font-size: 16px; font-weight: 800; cursor: pointer; color: #3d2500; background: #ffc83d; box-shadow: 0 4px 0 #b57d0d; }",
+    ".ssc-wg-card .ssc-gm-veil-btn:active { transform: translateY(3px); box-shadow: none; }",
   ].join("\n");
 })();

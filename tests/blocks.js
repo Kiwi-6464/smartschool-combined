@@ -49,6 +49,9 @@ assert(B.gravity(2) < B.gravity(1) && B.gravity(10) < 0.2, "gravity gets faster"
 st = B.newGame(9); const k0 = st.cur.k, k1 = st.queue[0];
 assert(B.hold(st) && st.hold === k0 && st.cur.k === k1, "hold takes the current piece");
 assert(!B.hold(st), "only once until the piece locks");
+// pressing down never makes a piece jump: at most one row per frame, about 12 rows a second, also with time saved up
+st = B.newGame(9); B.tick(st, 0.95, false);
+{ const y0 = st.cur.y; let prev = y0; for (let i = 0; i < 30; i++) { B.tick(st, 1 / 60, true); assert(st.cur.y - prev <= 1, "soft drop jumped " + (st.cur.y - prev) + " rows"); prev = st.cur.y; } assert(prev - y0 >= 5 && prev - y0 <= 7, "soft drop speed " + (prev - y0)); }
 // soft drop and gravity lock: a piece left alone falls and locks after half a second on the ground
 st = B.newGame(4); const k = st.cur.k;
 let locked = -1; for (let i = 0; i < 40 * 60 && locked < 0; i++) locked = B.tick(st, 1 / 60, false);

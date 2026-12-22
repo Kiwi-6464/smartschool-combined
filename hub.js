@@ -627,6 +627,7 @@
 
   function onKey(e) {
     if (!isOpen() || e.key !== "Escape") return;
+    if (stageEl && stageEl.querySelector(".pzm")) return; // a dialog inside a game closes itself first
     e.stopPropagation();
     e.preventDefault();
     if (puzzleClose) puzzleClose();
@@ -2001,9 +2002,10 @@
     ":where(.hub) button { font: inherit; color: inherit; }", // :where keeps this below every button class rule
     ".hub-ico { display: inline-grid; place-items: center; width: 18px; height: 18px; flex: none; }",
     ".hub-ico svg { width: 100%; height: 100%; display: block; }",
-    ".hub ::-webkit-scrollbar { width: 12px; height: 12px; } .hub ::-webkit-scrollbar-track { background: transparent; }",
-    ".hub ::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 99px; background-clip: padding-box; background-color: var(--hb-fill2); }",
-    ".hub ::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--hb-acc) 60%, transparent); }",
+    // :is() with the hub itself: it is the element that scrolls
+    ":is(.hub, .hub *)::-webkit-scrollbar { width: 12px; height: 12px; } :is(.hub, .hub *)::-webkit-scrollbar-track { background: transparent; }",
+    ":is(.hub, .hub *)::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 99px; background-clip: padding-box; background-color: var(--hb-fill2); }",
+    ":is(.hub, .hub *)::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--hb-acc) 60%, transparent); }",
 
     /* background */
     ".hub-bg { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }",
@@ -2191,7 +2193,7 @@
     /* a game */
     /* a full-stage game fills the Hub down to its bottom edge, whatever the window height (no guessed 100vh, no page scroll) */
     ".hg-full { display: flex; flex: 1; min-height: 480px; }",
-    ".hub-shell:has(> .hub-stage .hg-full) { height: 100%; padding-bottom: 24px; }",
+    ".hub-shell:has(> .hub-stage .hg-full) { height: 100%; padding-bottom: 24px; } .hub-shell:has(.hg-full) .hub-sub { min-height: 0; }",
     ".hg-full > * { min-height: 0 !important; }",
     ".hg-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; align-items: start; }",
     "@media (max-width: 860px) { .hg-layout { grid-template-columns: minmax(0, 1fr); } }",
@@ -2205,6 +2207,13 @@
     ".arc-widget .ssc-wg-card { width: min(100%, 540px); padding: 22px; border-radius: 28px; color: var(--hb-ink);",
     "  background: linear-gradient(160deg, var(--hb-fill2), var(--hb-fill)), var(--hb-glass);",
     "  box-shadow: inset 0 1px 0 var(--hb-hi), inset 0 0 0 1px var(--line), 0 30px 60px -28px var(--hb-shade); }",
+
+    /* Snake and 2048 fill the height: a big square board with the numbers above it. */
+    ".hub .arc-widget { flex: 1; align-items: stretch; } .hub .arc-widget .ssc-wg-card { --board: max(300px, min(100vh - 306px, 100vw - 110px)); width: calc(var(--board) + 44px); padding: 18px 22px 22px; }",
+    ".hub .arc-widget:has(.ssc-gm-stage) .ssc-wg-head { display: none; } .hub .arc-widget .ssc-gm-stage { width: var(--board); height: var(--board); border-radius: 14px; }",
+    ".hub .arc-widget .ssc-gm-hud { gap: 10px; margin-bottom: 14px; } .hub .arc-widget .ssc-gm-stat { min-width: 86px; padding: 6px 14px; border-radius: 11px; background: var(--hb-fill); box-shadow: none; }",
+    ".hub .arc-widget .ssc-gm-stat-label { font-size: 12.5px; font-weight: 700; letter-spacing: 0; text-transform: none; } .hub .arc-widget .ssc-gm-stat-value { font-size: 21px; }",
+    ".hub .arc-widget .ssc-gm-btn { width: 46px; height: 46px; border-radius: 12px; } .hub .arc-widget .ssc-gm-btn svg { width: 22px; height: 22px; } .hub .arc-widget .ssc-gm-veil-title { font-size: 38px; } .hub .arc-widget .ssc-gm-veil-sub { font-size: 16px; }",
 
     /* Rekentoestel: a panel of the hub, not a popup */
     ".calc-view { gap: 18px; }",
@@ -2255,7 +2264,7 @@
     ".gc:hover { transform: translate3d(0, -8px, 0) scale(1.015); }",
     ".gc { transition: transform .5s cubic-bezier(0.175, 0.885, 0.32, 1.275), box-shadow .35s ease; }",
     "@keyframes gc-sweep { from { background-position: 150% 0; } to { background-position: -150% 0; } }",
-    "@media (prefers-reduced-motion: reduce) { .hub *, .hub *::before, .hub *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; }",
+    "@media (prefers-reduced-motion: reduce) { .hub *:not(.hub-stage, .hub-stage *), .hub *:not(.hub-stage, .hub-stage *)::before, .hub *:not(.hub-stage, .hub-stage *)::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; }",
     "  .isl-tilt { transform: none !important; } }",
     /* Calm layer (last, so it wins): flat panels, one radius, no drifting colour blobs, no gradient text, no springy hover, no sweeping borders. */
     ".hub { background: color-mix(in srgb, var(--hb-bg) 90%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }",

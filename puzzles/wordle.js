@@ -3,7 +3,7 @@
  * Rules as in the original: 6 tries, every guess must be a real 5-letter word from the list (puzzles/words.js),
  * green = right letter in the right spot, yellow = in the word elsewhere, grey = not in the word (duplicates handled letter by letter).
  * A short or unknown word shakes the row and costs no try. Hard mode, dark theme, high contrast, Dutch or English, statistics.
- * Own code; the look follows the well-known game (grid, flip, keyboard). Word lists: OpenTaal (NL) and ENABLE (EN), see puzzles/CREDITS.txt.
+ * Own code and own look (rounded tiles, own colours); it is dark or light with the theme until the player picks one. Word lists: OpenTaal (NL) and ENABLE (EN), see puzzles/CREDITS.txt.
  */
 (function () {
   "use strict";
@@ -58,47 +58,49 @@
 
   /* ---------------------------------------------------------------- look */
   var CSS = [
-    ".wd { --bg: #ffffff; --ink: #1a1a1b; --line: #d3d6da; --fill: #878a8c; --key: #d3d6da; --keyink: #1a1a1b; --g: #6aaa64; --y: #c9b458; --x: #787c7e;",
-    "  --pzm-bg: #fff; --pzm-ink: #1a1a1b; position: relative; flex: 1; display: flex; flex-direction: column; min-height: max(560px, calc(100vh - 190px));",
-    "  background: var(--bg); color: var(--ink); border-radius: 14px; overflow: hidden; font-family: 'Clear Sans', 'Helvetica Neue', Arial, sans-serif; user-select: none; }",
-    ".wd[data-dark] { --bg: #121213; --ink: #f8f8f8; --line: #3a3a3c; --fill: #565758; --key: #818384; --keyink: #f8f8f8; --g: #538d4e; --y: #b59f3b; --x: #3a3a3c; --pzm-bg: #121213; --pzm-ink: #f8f8f8; }",
-    ".wd[data-contrast] { --g: #f5793a; --y: #85c0f9; }",
+    ".wd { --bg: #edf0f9; --bg2: #dfe5f5; --ink: #1c2340; --line: #cfd6ea; --fill: #7f8bb3; --tile: #ffffff; --key: #ffffff; --keyink: #1c2340; --keyedge: #c3cbe2; --g: #1fae78; --y: #ffb52e; --yi: #3d2500; --x: #75809f;",
+    "  --pzm-bg: #fff; --pzm-ink: #1c2340; position: relative; flex: 1; display: flex; flex-direction: column; min-height: max(480px, calc(100vh - 210px));",
+    "  background: radial-gradient(90% 80% at 50% 20%, var(--bg), var(--bg2)); color: var(--ink); border-radius: 18px; overflow: hidden; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; user-select: none; }",
+    ".wd[data-dark] { --bg: #2a3157; --bg2: #151930; --ink: #f1f4ff; --line: #3c4470; --fill: #7682bd; --tile: #1f2545; --key: #4a5388; --keyink: #f7f8ff; --keyedge: #2c3360; --g: #1fae78; --y: #ffb52e; --x: #2b3052; --pzm-bg: #20264a; --pzm-ink: #f1f4ff; }",
+    ".wd[data-contrast] { --g: #e8661f; --y: #7cc0ff; --yi: #0b2038; }",
     ".wd *, .wd *::before, .wd *::after { box-sizing: border-box; } .wd [hidden] { display: none !important; }",
-    ".wd-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 56px; padding: 0 12px; border-bottom: 1px solid var(--line); }",
-    ".wd-head h1 { margin: 0; font: 700 34px/1 'nyt-karnakcondensed', 'Karnak Condensed', Georgia, 'Times New Roman', serif; letter-spacing: .01em; }",
-    ".wd-side { display: flex; gap: 4px; } .wd-side--r { justify-content: flex-end; }",
-    ".wd-ic { width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--ink); cursor: pointer; }",
-    ".wd-ic:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); } .wd-ic svg { width: 24px; height: 24px; fill: currentColor; }",
+    ".wd-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 58px; padding: 0 12px; }",
+    ".wd-try { display: flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 700; } .wd-try i { width: 9px; height: 9px; border-radius: 50%; background: var(--line); transition: background .2s, transform .2s; } .wd-try i[data-on='1'] { background: var(--fill); } .wd-try i[data-on='2'] { background: var(--g); transform: scale(1.45); }",
+    ".wd-side { display: flex; gap: 6px; } .wd-side--r { justify-content: flex-end; }",
+    ".wd-ic { width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 12px; background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); cursor: pointer; }",
+    ".hub .wd-ic:hover { background: color-mix(in srgb, var(--ink) 14%, transparent); } .wd-ic svg { width: 24px; height: 24px; fill: currentColor; }",
     ".wd-ic:focus-visible, .wd-k:focus-visible, .wd-btn:focus-visible { outline: 2px solid var(--g); outline-offset: 2px; }",
-    ".wd-lang { font: 800 12px/1 system-ui, sans-serif; letter-spacing: .06em; padding: 0 8px; width: auto; }",
-    ".wd-main { flex: 1; display: flex; align-items: center; justify-content: center; padding: 12px 10px; min-height: 0; }",
-    ".wd-board { --t: clamp(40px, min(calc((100vh - 400px) / 6.4), 15vw), 62px); display: grid; grid-template-rows: repeat(6, var(--t)); gap: 5px; }",
-    ".wd-r { display: grid; grid-template-columns: repeat(5, var(--t)); gap: 5px; } .wd-r[data-shake] { animation: wd-shake .6s; }",
-    ".wd-t { display: grid; place-items: center; border: 2px solid var(--line); font-size: calc(var(--t) * .52); font-weight: 700; line-height: 1; text-transform: uppercase; color: var(--ink); }",
-    ".wd-t[data-f] { border-color: var(--fill); animation: wd-pop .1s; }",
-    ".wd-t[data-s] { border-color: transparent; color: #fff; } .wd-t[data-s=g] { background: var(--g); } .wd-t[data-s=y] { background: var(--y); } .wd-t[data-s=x] { background: var(--x); }",
-    ".wd-t[data-flip] { animation: wd-flip .5s ease-in; } .wd-t[data-win] { animation: wd-bounce 1s; }",
-    "@keyframes wd-pop { 50% { transform: scale(1.12); } }",
+    ".wd-lang { font: 800 14px/1 system-ui, sans-serif; padding: 0 12px; width: auto; }",
+    ".hub .wd-head .hg-snd { position: static; width: 40px; height: 40px; border-radius: 12px; } .wd .pzm-box { border-radius: 18px; padding: 22px 26px 26px; } .wd .pzm-head b { font-size: 21px; letter-spacing: 0; text-transform: none; }",
+    ".wd-main { flex: 1; display: grid; place-items: center; margin: 2px 10px 12px; min-height: 0; container-type: size; }",
+    ".wd-board { --gap: 7px; --t: clamp(34px, min((100cqh - var(--gap) * 5) / 6, (100cqw - var(--gap) * 4) / 5), 78px); display: grid; grid-template-rows: repeat(6, var(--t)); gap: var(--gap); }",
+    ".wd-r { display: grid; grid-template-columns: repeat(5, var(--t)); gap: var(--gap, 6px); } .wd-r[data-shake] { animation: wd-shake .5s; }",
+    ".wd-t { display: grid; place-items: center; border-radius: calc(var(--t) * .2); background: var(--tile); box-shadow: inset 0 0 0 2px var(--line); font-size: calc(var(--t) * .54); font-weight: 900; line-height: 1; text-transform: uppercase; color: var(--ink); }",
+    ".wd-r[data-now] .wd-t { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--fill) 60%, var(--line)); }",
+    ".wd-r .wd-t[data-f] { box-shadow: inset 0 0 0 2.5px var(--fill), 0 4px 12px rgb(20 26 60 / .16); animation: wd-pop .13s ease-out; }",
+    ".wd-r .wd-t[data-s] { color: #fff; background: var(--c); box-shadow: inset 0 calc(var(--t) * -.06) 0 rgb(0 0 0 / .17); } .wd-t[data-s=g] { --c: var(--g); } .wd-r .wd-t[data-s=y] { --c: var(--y); color: var(--yi); } .wd-t[data-s=x] { --c: var(--x); } .wd[data-dark] .wd-r .wd-t[data-s=x] { color: #a3acd4; box-shadow: none; }",
+    ".wd-t[data-flip] { animation: wd-flip .5s ease-in-out; } .wd-t[data-win] { animation: wd-bounce .9s; }",
+    "@keyframes wd-pop { 0% { transform: scale(.86); } 60% { transform: scale(1.09); } }",
     "@keyframes wd-flip { 0% { transform: rotateX(0); } 50% { transform: rotateX(-90deg); } 100% { transform: rotateX(0); } }",
     "@keyframes wd-shake { 10%, 90% { transform: translateX(-1px); } 20%, 80% { transform: translateX(2px); } 30%, 50%, 70% { transform: translateX(-4px); } 40%, 60% { transform: translateX(4px); } }",
     "@keyframes wd-bounce { 0%, 20% { transform: translateY(0); } 40% { transform: translateY(-30px); } 50% { transform: translateY(5px); } 60% { transform: translateY(-15px); } 80% { transform: translateY(2px); } 100% { transform: translateY(0); } }",
-    ".wd-kb { width: min(500px, 100%); margin: 0 auto; padding: 0 8px 10px; }",
-    ".wd-kr { display: flex; gap: 6px; margin-bottom: 8px; } .wd-kr--mid { padding: 0 calc(5% - 3px); }",
-    ".wd-k { flex: 1; height: 58px; min-width: 0; display: grid; place-items: center; border: 0; border-radius: 4px; background: var(--key); color: var(--keyink);",
-    "  font: 700 13.5px/1 system-ui, sans-serif; text-transform: uppercase; cursor: pointer; transition: background .1s; -webkit-tap-highlight-color: transparent; }",
-    ".wd-k--w { flex: 1.5; font-size: 12px; } .wd-k svg { width: 24px; height: 24px; fill: currentColor; } .wd-k:active { filter: brightness(.88); }",
-    ".wd-k[data-s] { color: #fff; } .wd-k[data-s=g] { background: var(--g); } .wd-k[data-s=y] { background: var(--y); } .wd-k[data-s=x] { background: var(--x); }",
-    ".wd[data-dark] .wd-k[data-s=x] { background: #3a3a3c; }",
-    ".wd .pz-toast { top: 64px; } .wd[data-dark] .pz-toast { background: #f8f8f8; color: #121213; }",
+    ".wd-kb { width: min(640px, 100%); margin: 0 auto; padding: 0 8px 10px; }",
+    ".wd-kr { display: flex; gap: 6px; margin-bottom: 9px; } .wd-kr--mid { padding: 0 calc(5% - 3px); }",
+    ".wd-k { flex: 1; height: clamp(40px, 6.4vh, 58px); min-width: 0; display: grid; place-items: center; border: 0; border-radius: 11px; background: var(--key); color: var(--keyink); box-shadow: 0 3px 0 var(--keyedge);",
+    "  font: 800 17px/1 system-ui, sans-serif; text-transform: uppercase; cursor: pointer; transition: background .2s; -webkit-tap-highlight-color: transparent; }",
+    ".wd-k--w { flex: 1.5; font-size: 14px; text-transform: none; } .wd-k svg { width: 24px; height: 24px; fill: currentColor; } .hub .wd-k:active { transform: translateY(3px); box-shadow: none; }",
+    ".hub .wd-k[data-s] { color: #fff; box-shadow: 0 3px 0 rgb(0 0 0 / .3); } .hub .wd-k[data-s=g] { background: var(--g); } .hub .wd-k[data-s=y] { background: var(--y); color: var(--yi); } .hub .wd-k[data-s=x] { background: color-mix(in srgb, var(--x) 70%, var(--bg2)); box-shadow: none; }",
+    ".wd[data-dark] .wd-k[data-s=x] { color: #8791bf; }",
+    ".wd .pz-toast { top: 64px; } .wd[data-dark] .pz-toast { background: #f1f4ff; color: #151930; }",
     /* dialogs */
     ".wd-help p, .wd-help li { font: 400 15px/1.45 system-ui, sans-serif; margin: 6px 0; } .wd-help h3 { font: 700 15px/1.2 system-ui, sans-serif; margin: 16px 0 6px; }",
-    ".wd-help .wd-r { --t: 40px; margin: 10px 0 2px; } .wd-help .wd-t { font-size: 22px; }",
+    ".wd-help .wd-r { --t: 40px; margin: 10px 0 2px; } .wd-help .wd-t { height: var(--t); font-size: 21px; }",
     ".wd-help ul { margin: 6px 0; padding-left: 20px; }",
     ".wd-sts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; text-align: center; margin: 6px 0 18px; }",
     ".wd-sts b { display: block; font: 400 36px/1.1 system-ui, sans-serif; font-variant-numeric: tabular-nums; } .wd-sts span { font: 400 12px/1.2 system-ui, sans-serif; }",
-    ".wd-dh { font: 700 14px/1 system-ui, sans-serif; letter-spacing: .05em; text-transform: uppercase; text-align: center; margin: 4px 0 10px; }",
+    ".wd-dh { font: 700 14px/1 system-ui, sans-serif; text-align: center; margin: 4px 0 10px; }",
     ".wd-bar { display: flex; align-items: center; gap: 6px; margin: 4px 0; font: 400 14px/1 system-ui, sans-serif; }",
-    ".wd-bar i { display: block; min-width: 22px; padding: 3px 7px; text-align: right; color: #fff; background: var(--x); font-style: normal; font-weight: 700; transition: width .6s cubic-bezier(.2, .8, .2, 1); }",
+    ".wd-bar i { display: block; min-width: 22px; padding: 5px 9px; border-radius: 7px; text-align: right; color: #fff; background: var(--fill); font-style: normal; font-weight: 700; transition: width .6s cubic-bezier(.2, .8, .2, 1); }",
     ".wd-bar[data-now] i { background: var(--g); }",
     ".wd-acts { display: flex; gap: 10px; justify-content: center; margin-top: 20px; }",
     ".wd-btn { height: 48px; padding: 0 22px; border: 0; border-radius: 24px; font: 700 16px/1 system-ui, sans-serif; cursor: pointer; background: var(--g); color: #fff; display: inline-flex; align-items: center; gap: 8px; }",
@@ -112,8 +114,8 @@
     ".wd-seg { display: flex; border-radius: 8px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--line); }",
     ".wd-seg button { height: 32px; padding: 0 12px; border: 0; background: transparent; color: var(--ink); font: 700 13px/1 system-ui, sans-serif; cursor: pointer; }",
     ".wd-seg button[aria-pressed=true] { background: var(--g); color: #fff; }",
-    "@media (max-width: 500px) { .wd-head h1 { font-size: 28px; } .wd-k { height: 52px; } .wd-kr { gap: 4px; } }",
-    "@media (prefers-reduced-motion: reduce) { .wd-t[data-f], .wd-t[data-flip], .wd-t[data-win], .wd-r[data-shake] { animation: none; } }",
+    "@media (max-width: 500px) { .wd-try span { display: none; } .wd-k { height: 50px; } .wd-kr { gap: 4px; } }",
+    "@media (prefers-reduced-motion: reduce) { .wd-t[data-win], .wd-r[data-shake] { animation: none; } }",
   ].join("\n");
 
   var ICON = {
@@ -134,7 +136,7 @@
     var root = h("div", "wd");
     stage.appendChild(root);
 
-    var mem = {}, save = function () {}, cfg = { lang: "nl", hard: false, dark: false, contrast: false };
+    var mem = {}, save = function () {}, cfg = { lang: "nl", hard: false, contrast: false };
     var answer = "", rows = [], cur = "", over = false, busy = false, keyState = {};
 
     // header
@@ -144,8 +146,11 @@
     bLang.title = "Taal van de woordenlijst";
     left.append(bHelp, bNew);
     right.append(bLang, bStats, bSet);
-    var title = h("h1", null, "Wordle");
-    head.append(left, title, right);
+    var fx = window.sscHubFx, tries = h("div", "wd-try"), tryTxt = h("span", null, ""), dots = [];
+    tries.appendChild(tryTxt);
+    for (var d0 = 0; d0 < 6; d0++) { dots.push(h("i")); tries.appendChild(dots[d0]); }
+    if (fx) { var snd = fx.button(); snd.classList.add("wd-ic"); right.insertBefore(snd, bLang); }
+    head.append(left, tries, right);
 
     // board
     var main = h("div", "wd-main"), board = h("div", "wd-board"), tiles = [];
@@ -201,8 +206,20 @@
     });
     bLang.addEventListener("click", function () { setLang(cfg.lang === "nl" ? "en" : "nl"); });
 
+    /** Until the player chooses, dark or light comes from the theme of the page. */
+    function isDark() {
+      if (typeof cfg.dark === "boolean") return cfg.dark;
+      var m = /(\d+)\D+(\d+)\D+(\d+)/.exec(getComputedStyle(stage).color);   // light text = a dark theme
+      return !!m && m[1] * 0.3 + m[2] * 0.59 + m[3] * 0.11 > 140;
+    }
+    function paintTry() {
+      var n = rows.length;
+      tryTxt.textContent = over ? "Klaar" : "Poging " + (n + 1) + " van 6";
+      dots.forEach(function (d, i) { d.setAttribute("data-on", i < n ? "1" : i === n && !over ? "2" : "0"); });
+      tiles.forEach(function (rw, i) { rw.row.toggleAttribute("data-now", i === n && !over); });
+    }
     function applyLook() {
-      if (cfg.dark) root.setAttribute("data-dark", ""); else root.removeAttribute("data-dark");
+      if (isDark()) root.setAttribute("data-dark", ""); else root.removeAttribute("data-dark");
       if (cfg.contrast) root.setAttribute("data-contrast", ""); else root.removeAttribute("data-contrast");
       bLang.textContent = cfg.lang.toUpperCase();
     }
@@ -228,6 +245,7 @@
         rw.t.forEach(function (t) { ["data-s", "data-f", "data-flip", "data-win"].forEach(function (a) { t.removeAttribute(a); }); t.removeAttribute("aria-label"); });
         paintRow(i);
       });
+      paintTry();
       Object.keys(keyEls).forEach(function (k) { keyEls[k].removeAttribute("data-s"); });
       root.querySelectorAll(".pz-toast").forEach(function (t) { t.remove(); });
     }
@@ -238,14 +256,16 @@
       rw.setAttribute("data-shake", "");
       L.later(function () { rw.removeAttribute("data-shake"); }, 600);
       P.toast(root, msg);
+      if (fx) fx.tone(190, 0.16, "triangle", 0.05, 120);
     }
     function press(k) {
       if (over || busy) return;
       if (k === "Enter") { submit(); return; }
-      if (k === "Backspace") { cur = cur.slice(0, -1); paintRow(rows.length); return; }
+      if (k === "Backspace") { if (cur && fx) fx.tone(330, 0.04, "sine", 0.03, 240); cur = cur.slice(0, -1); paintRow(rows.length); return; }
       k = k.toLowerCase();
       if (!/^[a-z]$/.test(k) || cur.length >= 5) return;
       cur += k;
+      if (fx) fx.tone(420 + cur.length * 30, 0.04, "sine", 0.035);
       paintRow(rows.length);
     }
     function submit() {
@@ -256,12 +276,12 @@
       rows.push({ word: word, mark: m });
       cur = "";
       busy = true;
-      var calm = P.calm(), step = calm ? 0 : 300;
+      var step = 300;
       tiles[i].t.forEach(function (t, k) {
         t.removeAttribute("data-f");
         t.setAttribute("aria-label", word[k].toUpperCase() + " " + ({ g: "goed", y: "elders in het woord", x: "niet in het woord" })[m[k]]);
-        L.later(function () { if (!calm) t.setAttribute("data-flip", ""); }, k * step);
-        L.later(function () { t.setAttribute("data-s", m[k]); }, k * step + (calm ? 0 : 250));
+        L.later(function () { t.setAttribute("data-flip", ""); }, k * step);
+        L.later(function () { t.setAttribute("data-s", m[k]); if (fx) fx.tone({ g: 660, y: 495, x: 260 }[m[k]], 0.12, "triangle", 0.05); }, k * step + 250);
       });
       L.later(function () {
         tiles[i].t.forEach(function (t) { t.removeAttribute("data-flip"); });
@@ -272,13 +292,16 @@
           keyEls[ch].setAttribute("data-s", s);
         }
         busy = false;
+        paintTry();
         if (m === "ggggg") finish(true);
         else if (rows.length === 6) finish(false);
-      }, 4 * step + (calm ? 0 : 520));
+      }, 4 * step + 520);
     }
     function finish(won) {
       over = true;
       var n = rows.length;
+      paintTry();
+      if (fx) { if (won) { fx.win(n < 4); fx.confetti(root, 130); } else fx.lose(); }
       cfg.stats = cfg.stats || {};
       cfg.stats[cfg.lang] = stats(cfg.stats[cfg.lang], n, won);
       cfg.recent = cfg.recent || {};
@@ -352,10 +375,10 @@
         if (sub) txt.appendChild(h("small", null, sub));
         s.setAttribute("role", "switch");
         s.setAttribute("aria-label", label);
-        s.setAttribute("aria-checked", String(!!cfg[key]));
+        s.setAttribute("aria-checked", String(key === "dark" ? isDark() : !!cfg[key]));
         s.addEventListener("click", function () {
           if (lockMid && rows.length && !over) { P.toast(root, "Moeilijke modus kan alleen aan het begin van een ronde aan of uit"); return; }
-          cfg[key] = !cfg[key];
+          cfg[key] = key === "dark" ? !isDark() : !cfg[key];
           s.setAttribute("aria-checked", String(cfg[key]));
           save(); applyLook();
         });

@@ -22,13 +22,13 @@
   var PRIVACY_URL = "https://github.com/Kiwi-6464/smartschool-combined/blob/main/PRIVACY.md";
   var CONTACT = "smartschool.combined@outlook.com";
 
-  /* What changed in this version line (7.1.x). Keep it short: the full list is in CHANGELOG.md. */
+  /* What changed in this version line (8.0.x). Keep it short: the full list is in CHANGELOG.md. */
   var WHATS_NEW = [
-    ["Cube Dash-editor", "Nieuwe onderdelen (kleine spikes, roze en blauwe orbs, snelheidsportalen, versiering), kant-en-klare stukken en een willekeurig level dat altijd haalbaar is."],
-    ["Forum", "Zie wat er in een level zit, filter op moeilijkheid en maak met Remix je eigen versie van een level."],
-    ["Vloeiender spelen", "Cube Dash beweegt vloeiend en start zonder schok; volledig scherm vult nu echt het scherm."],
-    ["Oversteek", "Het eindscherm komt nu altijd, ook als je tikt terwijl je nog springt."],
-    ["Privacy", "Nieuwe schakelaar \u201cMeetellen in de gebruikersteller\u201d onder Instellingen \u203a Privacy."],
+    ["Alle spellen vernieuwd", "Roulette, Plinko, Mines, Blackjack, Poker, 2048, Dino, Blokken, Mijnenveger en Wordle hebben een nieuw uiterlijk en spelen vlotter."],
+    ["Echte beweging", "De bal in Roulette stuitert en rolt uit in zijn vakje, en in Plinko botst elke bal echt tegen de pinnen."],
+    ["Beter spelen", "Splits bij Blackjack, zet in op meerdere nummers bij Roulette en zie bij Poker meteen welke kaarten winnen."],
+    ["Cube Dash en forum", "Meer onderdelen in de editor, vloeiender spelen, en met Remix maak je je eigen versie van een level."],
+    ["Privacy", "De schakelaar \u201cMeetellen in de gebruikersteller\u201d staat onder Instellingen \u203a Privacy."],
   ];
 
   /* The league and the calculator are only for one class; everyone else must not read about them. */

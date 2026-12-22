@@ -1,5 +1,13 @@
 # Changelog
 
+## 8.0.0
+- Alle spellen vernieuwd: Roulette, Plinko, Mines, Blackjack, Poker, 2048, Dino, Blokken, Mijnenveger en Wordle
+- Roulette: echte balfysica en inzetten op splits en hoeken; Plinko: echte botsingen en meerdere ballen tegelijk
+- Blackjack: kaarten worden rustig gedeeld en een paar splitsen kan; Poker: nieuwe tafel, de winnende kaarten lichten op
+- Blokken: het pijltje omlaag laat het blok niet meer verspringen
+- Mijnenveger: munten kunnen na een ontploffing niet meer twee keer uitbetaald worden
+- De spellen bewegen nu ook als de animaties van Windows uit staan
+
 ## 7.1.7
 - Cube Dash-editor: nieuwe onderdelen (kleine spikes, roze en blauwe orbs, snelheidsportalen, versiering), kant-en-klare stukken en een willekeurig level dat altijd haalbaar is
 - Forum: zie wat er in een level zit, filter op moeilijkheid en maak met Remix je eigen versie van een level

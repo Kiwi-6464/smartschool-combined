@@ -1,10 +1,9 @@
 /**
- * Smartschool Combined — the Arcade's own games: Mines, Plinko, Roulette.
+ * Smartschool Combined — the Arcade's own games: Mines, Plinko, Roulette, Blackjack.
  *
- * They play with "munten", a play balance that lives in this browser only
- * (hub.js keeps it in chrome.storage.local under sscArcade). There is no real
- * money anywhere: when the balance runs out the player can top it up again
- * for free. Each game keeps its record (biggest single win).
+ * They play with "munten", a play balance that lives in the Arcade only
+ * (hub.js keeps it). There is no real money anywhere: when the balance runs
+ * out the player can earn more for free. Each game keeps its record.
  *
  *   window.sscHubGames[id](stage, side, api)
  *
@@ -15,8 +14,14 @@
  *   record(n)          report a win; the hub keeps the best one
  *   onDispose(fn)      cleanup when the player leaves the game
  *
- * Every loop is requestAnimationFrame and stops as soon as its node is gone;
- * the browser already holds rAF while the tab is hidden.
+ * Shared with the other games (hub-poker.js): window.sscHubFx (sounds,
+ * confetti, chip stacks) and window.sscHubCard (the playing cards).
+ * All art is drawn here. Play surfaces (felt, wheel, cards) have their own
+ * fixed colours; panels and buttons follow the theme (--hb-*).
+ *
+ * In Plinko and Roulette the result is drawn first, so the odds are exact.
+ * Then a real physics run that ends there is searched and played back: the
+ * ball is never steered. tests/casino.js checks both.
  *
  * Loaded lazily with hub.js (lazy.js module "hub").
  */
@@ -42,6 +47,9 @@
   function fmt(n) {
     return Math.round(n).toLocaleString("nl-BE");
   }
+  function times(m) {
+    return String(m >= 100 ? Math.round(m) : m).replace(".", ",") + "×";
+  }
 
   /** Uniform integer in [0, n), from the crypto source when there is one. */
   function rand(n) {
@@ -53,51 +61,217 @@
       return Math.floor(Math.random() * n);
     }
   }
+  /** System animations off: no confetti, sparks or streaks. What the game itself does (ball, cards, chips) always moves, or it cannot be followed. */
+  function calm() {
+    try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; }
+  }
+
+  /* ---------- sound, confetti, chips ---------- */
+
+  var FX = (function () {
+    var ctx = null, on = true, buttons = [], KEY = "sscArcade3"; // the sound switch is shared with the other arcade games
+    try {
+      chrome.storage.local.get(KEY, function (r) {
+        var v = r && r[KEY];
+        if (v && v._sound === false) { on = false; paint(); }
+      });
+    } catch (e) { /* sound stays on */ }
+    function audio() {
+      if (!on) return null;
+      try {
+        if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+        if (ctx.state === "suspended") ctx.resume();
+        return ctx;
+      } catch (e) { return null; }
+    }
+    function tone(f, dur, type, vol, f2, delay) {
+      var a = audio();
+      if (!a) return;
+      var t = a.currentTime + (delay || 0), o = a.createOscillator(), g = a.createGain();
+      o.type = type || "sine";
+      o.frequency.setValueAtTime(f, t);
+      if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(vol || 0.05, t + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + dur + 0.02);
+    }
+    function noise(dur, vol, freq, delay, type) {
+      var a = audio();
+      if (!a) return;
+      var n = Math.floor(a.sampleRate * dur), buf = a.createBuffer(1, n, a.sampleRate), d = buf.getChannelData(0);
+      for (var i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+      var s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+      s.buffer = buf; f.type = type || "lowpass"; f.frequency.value = freq || 1200; g.gain.value = vol || 0.08;
+      s.connect(f); f.connect(g); g.connect(a.destination); s.start(a.currentTime + (delay || 0));
+    }
+    function paint() {
+      buttons = buttons.filter(function (b) { return b.isConnected || !b._was; });
+      buttons.forEach(function (b) {
+        if (b.isConnected) b._was = true;
+        b.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="' + (on ? "M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11" : "M17 9.5l5 5M22 9.5l-5 5") + '"/></svg>';
+        b.setAttribute("aria-pressed", String(on));
+      });
+    }
+    return {
+      tone: tone,
+      noise: noise,
+      chip: function () { tone(2100, 0.05, "triangle", 0.05, 1500); tone(3100, 0.035, "triangle", 0.03, 2400, 0.028); },
+      card: function () { noise(0.09, 0.12, 2600, 0, "bandpass"); },
+      win: function (big) { [523, 659, 784, 1047].concat(big ? [1319, 1568] : []).forEach(function (f, i) { tone(f, 0.28, "triangle", 0.06, 0, i * 0.075); }); },
+      lose: function () { tone(220, 0.34, "triangle", 0.06, 110); },
+      /** The sound button for a side panel. */
+      button: function () {
+        var b = btn("hg-snd");
+        b.title = "Geluid aan of uit";
+        b.setAttribute("aria-label", "Geluid aan of uit");
+        b.addEventListener("click", function () {
+          on = !on;
+          paint();
+          try { chrome.storage.local.get(KEY, function (r) { var v = (r && r[KEY]) || {}, w = {}; v._sound = on; w[KEY] = v; chrome.storage.local.set(w); }); } catch (e) { /* only this session */ }
+        });
+        buttons.push(b);
+        paint();
+        return b;
+      },
+      /** Confetti over `host` (a positioned node); removes itself. */
+      confetti: function (host, amount) {
+        if (calm() || !host.isConnected) return;
+        var c = h("canvas", "hg-confetti"), W = host.clientWidth, H = host.clientHeight, x = c.getContext("2d"), P = [], t0 = 0, last = 0;
+        c.width = W; c.height = H;
+        host.appendChild(c);
+        var col = ["#ffd35c", "#ff6b6b", "#4dd4ac", "#6aa8ff", "#c78bff", "#ffffff"];
+        for (var i = 0; i < (amount || 90); i++) P.push({ x: W / 2 + (Math.random() - 0.5) * W * 0.3, y: H * 0.5, vx: (Math.random() - 0.5) * 760, vy: -250 - Math.random() * 520, a: Math.random() * 6, va: (Math.random() - 0.5) * 14, s: 5 + Math.random() * 6, c: col[i % 6] });
+        (function f(now) {
+          if (!c.isConnected) return;
+          now = now || performance.now();
+          if (!t0) t0 = last = now;
+          var dt = Math.min(0.04, (now - last) / 1000), age = (now - t0) / 1000;
+          last = now;
+          x.clearRect(0, 0, W, H);
+          P.forEach(function (p) {
+            p.vy += 900 * dt; p.vx *= 1 - 1.2 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.a += p.va * dt;
+            x.save(); x.globalAlpha = Math.max(0, Math.min(1, 2.2 - age)); x.translate(p.x, p.y); x.rotate(p.a); x.scale(1, Math.cos(p.a * 1.7));
+            x.fillStyle = p.c; x.fillRect(-p.s / 2, -p.s / 3, p.s, p.s * 0.66); x.restore();
+          });
+          if (age < 2.2) requestAnimationFrame(f); else c.remove();
+        })();
+      },
+      chips: chipStack,
+    };
+  })();
+  window.sscHubFx = FX;
+
+  var CHIPS = [1, 5, 25, 100, 500];
+  /** A stack of chips worth about `amount`: the biggest chips first, eight at most. */
+  function chipStack(amount) {
+    var box = h("span", "hg-stack"), left = Math.max(1, Math.floor(amount)), list = [];
+    for (var i = CHIPS.length - 1; i >= 0; i--) while (left >= CHIPS[i] && list.length < 8) { left -= CHIPS[i]; list.push(CHIPS[i]); }
+    list.forEach(function (v, k) {
+      var c = h("i", "hg-disc");
+      c.setAttribute("data-v", String(v));
+      c.style.setProperty("--k", String(k));
+      box.appendChild(c);
+    });
+    box.style.setProperty("--n", String(list.length));
+    return box;
+  }
+
+  /* ---------- playing cards ---------- */
+
+  var SUIT_PATH = {
+    "♥": "M0 11C-3 7-10 3-10-3c0-6 7-8 10-2 3-6 10-4 10 2 0 6-7 10-10 14z",
+    "♦": "M0-12C3-7 6-3 9 0 6 3 3 7 0 12-3 7-6 3-9 0-6-3-3-7 0-12z",
+    "♠": "M0-12C3-6 10-2 10 4c0 5-6 6-8.6 2.4C1.6 9 2.6 11 4 12h-8c1.4-1 2.4-3 2.6-5.6C-4 10-10 9-10 4-10-2-3-6 0-12z",
+    "♣": "M0-12a5.3 5.3 0 0 1 4.3 8.4A5.3 5.3 0 1 1 1.5 4.8C1.7 8 2.6 11 4 12h-8c1.4-1 2.3-4 2.5-7.2A5.3 5.3 0 1 1-4.3-3.6 5.3 5.3 0 0 1 0-12z",
+  };
+  var PIPS = (function () {
+    var L = 32, M = 50, R = 68, q = [29, 56.3, 83.7, 111];
+    var four = [[L, 29], [R, 29], [L, 111], [R, 111]], six = four.concat([[L, 70], [R, 70]]), eight = [];
+    q.forEach(function (y) { eight.push([L, y], [R, y]); });
+    return { 2: [[M, 29], [M, 111]], 3: [[M, 29], [M, 70], [M, 111]], 4: four, 5: four.concat([[M, 70]]), 6: six, 7: six.concat([[M, 49]]), 8: six.concat([[M, 49], [M, 91]]), 9: eight.concat([[M, 70]]), 10: eight.concat([[M, 42.6], [M, 97.4]]) };
+  })();
+  /** Half a court figure (own drawing); the card shows it twice, turned around. */
+  function court(rank, suit, main, second) {
+    var skin = "#f5d2ae", gold = "#e9b63f", line = "#2a2230";
+    var hair = rank === "Q" ? '<path d="M38 36c-2 14-4 20-2 26h28c2-6 0-12-2-26z" fill="#8a4b25"/>' : rank === "J" ? '<path d="M39 32c-3 8-3 14-1 18h24c2-4 2-10-1-18z" fill="#c98a3a"/>' : '<path d="M39 32c-2 6-2 12 0 17h22c2-5 2-11 0-17z" fill="#6b5a52"/>';
+    var beard = rank === "K" ? '<path d="M41 40c0 12 5 17 9 19 4-2 9-7 9-19-4 4-14 4-18 0z" fill="#6b5a52"/><path d="M45 43c3-2 7-2 10 0" stroke="' + line + '" stroke-width="1.4" fill="none"/>' : '<path d="M47 44.5c2 1.6 4 1.6 6 0" stroke="#b3403f" stroke-width="1.6" fill="none" stroke-linecap="round"/>';
+    var hat = rank === "K" ? '<path d="M37 28l-2-12 8 6 7-9 7 9 8-6-2 12z" fill="' + gold + '" stroke="' + line + '" stroke-width="1"/><circle cx="50" cy="23.500" r="2.200" fill="' + main + '"/>'
+      : rank === "Q" ? '<path d="M38 28c0-5 2-8 4-9l3 4 5-7 5 7 3-4c2 1 4 4 4 9z" fill="' + gold + '" stroke="' + line + '" stroke-width="1"/><circle cx="50" cy="15.500" r="2" fill="' + main + '"/>'
+      : '<path d="M36 29c-1-8 6-13 15-13 8 0 14 5 13 13z" fill="' + main + '" stroke="' + line + '" stroke-width="1"/><path d="M60 20c4-6 9-6 12-4-3 2-6 6-10 8z" fill="' + gold + '" stroke="' + line + '" stroke-width=".8"/>';
+    return '<path d="M25 70c0-12 10-17 25-17s25 5 25 17z" fill="' + main + '"/><path d="M25 70c0-7 3-11 8-14l8 14zM75 70c0-7-3-11-8-14l-8 14z" fill="' + second + '"/>' +
+      '<path d="M41 54l9 16 9-16" fill="' + gold + '" stroke="' + line + '" stroke-width="1"/>' + hair + '<path d="M46 46h8v9l-4 4-4-4z" fill="' + skin + '"/><ellipse cx="50" cy="37" rx="9.500" ry="11.500" fill="' + skin + '" stroke="' + line + '" stroke-width=".9"/>' + beard +
+      '<circle cx="46.300" cy="36" r="1.250" fill="' + line + '"/><circle cx="53.700" cy="36" r="1.250" fill="' + line + '"/><path d="M50 37v4" stroke="#d39f78" stroke-width="1.200"/>' + hat +
+      '<g transform="translate(33 26) scale(.52)"><path d="' + SUIT_PATH[suit] + '" fill="' + main + '" transform="translate(-4 0)"/></g>';
+  }
+  /**
+   * One playing card. rank "A".."K", suit "♠♥♦♣"; `down` starts it face down (take data-down off to turn it).
+   * `simple` shows one big suit in the middle, which stays readable on small cards (poker).
+   */
+  function cardNode(rank, suit, down, simple) {
+    var red = suit === "♥" || suit === "♦", col = red ? "#d0213a" : "#1b2133";
+    var node = h("div", "hg-card"), inner = h("div", "hg-card-in"), front = h("div", "hg-card-face"), s = "";
+    function pip(x, y, k, turn) { return '<path d="' + SUIT_PATH[suit] + '" fill="' + col + '" transform="translate(' + x + " " + y + ") rotate(" + (turn ? 180 : 0) + ") scale(" + k + ')"/>'; }
+    if (rank && suit) {
+      var idx = '<text x="' + (simple ? 21 : 13) + '" y="' + (simple ? 37 : 22) + '" font-size="' + (simple ? 40 : 21) + '" text-anchor="middle" fill="' + col + '"' + (rank === "10" ? ' textLength="' + (simple ? 34 : 18) + '" lengthAdjust="spacingAndGlyphs"' : "") + ">" + rank + "</text>" + pip(simple ? 21 : 13, simple ? 55 : 33, simple ? 1.05 : 0.62);
+      if (simple) s = idx + pip(62, 98, 2.5);
+      else {
+        s = idx + '<g transform="rotate(180 50 70)">' + idx + "</g>";
+        if (rank === "A") s += pip(50, 70, suit === "♠" ? 2.7 : 2.2);
+        else if (PIPS[rank]) PIPS[rank].forEach(function (p) { s += pip(p[0], p[1], 0.92, p[1] > 70); });
+        else {
+          var half = court(rank, suit, red ? "#c4213a" : "#23315c", red ? "#2c3d6e" : "#b5283d");
+          s += '<rect x="24" y="12" width="52" height="116" rx="4" fill="#fff8e6" stroke="' + col + '" stroke-opacity=".5"/>' + half + '<g transform="rotate(180 50 70)">' + half + '</g><path d="M25 70h50" stroke="#2a2230" stroke-width="1"/>';
+        }
+      }
+      front.innerHTML = '<svg viewBox="0 0 100 140" role="img" aria-label="' + rank + " " + ({ "♠": "schoppen", "♥": "harten", "♦": "ruiten", "♣": "klaveren" })[suit] + '">' + s + "</svg>";
+    }
+    inner.appendChild(front);
+    inner.appendChild(h("div", "hg-card-back"));
+    node.appendChild(inner);
+    if (down) node.setAttribute("data-down", "1");
+    return node;
+  }
+  window.sscHubCard = cardNode;
 
   /* ---------- shared controls ---------- */
 
-  /** Bet field with ½ and 2×; clamps to [1, balance]. */
-  function betControl(api, start) {
+  /** Bet field with ½, 2× and Max; clamps to [1, balance]. */
+  function betControl(api, start, onChange) {
     var wrap = h("div", "hg-field");
     wrap.appendChild(h("span", "hg-label", "Inzet"));
     var row = h("div", "hg-bet");
-    var coin = h("span", "hg-coin");
     var input = h("input", "hg-bet-input");
     input.type = "number";
     input.min = "1";
     input.step = "1";
     input.inputMode = "numeric";
     input.value = String(start || 10);
-    var half = btn("hg-mini", "½");
-    var dbl = btn("hg-mini", "2×");
-    row.appendChild(coin);
+    input.setAttribute("aria-label", "Inzet in munten");
+    row.appendChild(h("span", "hg-coin"));
     row.appendChild(input);
-    row.appendChild(half);
-    row.appendChild(dbl);
     wrap.appendChild(row);
-
+    var quick = h("div", "hg-quick");
     function value() {
       var v = Math.floor(Number(input.value) || 0);
       return Math.max(1, Math.min(v, Math.max(1, api.coins())));
     }
     function set(v) {
-      input.value = String(Math.max(1, Math.floor(v)));
+      input.value = String(Math.max(1, Math.min(Math.floor(v), Math.max(1, api.coins()))));
+      if (onChange) onChange(value());
     }
-    input.addEventListener("change", function () {
-      set(value());
-    });
-    half.addEventListener("click", function () {
-      set(value() / 2);
-    });
-    dbl.addEventListener("click", function () {
-      set(Math.min(value() * 2, Math.max(1, api.coins())));
-    });
+    input.addEventListener("change", function () { set(value()); });
+    var all = [input].concat([["½", function () { return value() / 2; }], ["2×", function () { return value() * 2; }], ["+25", function () { return value() + 25; }], ["+100", function () { return value() + 100; }], ["Max", function () { return api.coins(); }]].map(function (q) {
+      var b = btn("hg-mini", q[0]);
+      b.addEventListener("click", function () { FX.chip(); set(q[1]()); });
+      quick.appendChild(b);
+      return b;
+    }));
+    wrap.appendChild(quick);
     return {
       node: wrap,
       value: value,
-      disable: function (off) {
-        input.disabled = half.disabled = dbl.disabled = !!off;
-      },
+      disable: function (off) { all.forEach(function (n) { n.disabled = !!off; }); },
     };
   }
 
@@ -109,10 +283,7 @@
       var b = btn("hg-seg-btn", o[1]);
       b.setAttribute("data-on", o[0] === initial ? "1" : "0");
       b.addEventListener("click", function () {
-        if (b.disabled) return;
-        buttons.forEach(function (x) {
-          x.setAttribute("data-on", x === b ? "1" : "0");
-        });
+        buttons.forEach(function (x) { x.setAttribute("data-on", x === b ? "1" : "0"); });
         onPick(o[0]);
       });
       row.appendChild(b);
@@ -121,11 +292,8 @@
     wrap.appendChild(row);
     return {
       node: wrap,
-      disable: function (off) {
-        buttons.forEach(function (b) {
-          b.disabled = !!off;
-        });
-      },
+      disable: function (off) { buttons.forEach(function (b) { b.disabled = !!off; }); },
+      clear: function (v) { buttons.forEach(function (x, i) { x.setAttribute("data-on", options[i][0] === v ? "1" : "0"); }); },
     };
   }
 
@@ -137,79 +305,67 @@
     return { node: row, set: function (t) { v.textContent = t; } };
   }
 
-  /** Floating "+120" over a node. */
-  function floatText(parent, text, good, x, y) {
-    var f = h("span", "hg-float", text);
-    f.setAttribute("data-good", good ? "1" : "0");
-    if (x !== undefined) {
-      f.style.left = x + "px";
-      f.style.top = y + "px";
-    }
-    parent.appendChild(f);
-    setTimeout(function () {
-      f.remove();
-    }, 1300);
+  /** The last results, newest first. */
+  function historyRow(side, label, max) {
+    var f = h("div", "hg-field"), row = h("div", "hg-history");
+    f.appendChild(h("span", "hg-label", label));
+    f.appendChild(row);
+    side.appendChild(f);
+    return function (node) {
+      row.insertBefore(node, row.firstChild);
+      while (row.children.length > max) row.lastChild.remove();
+    };
   }
 
-  /**
-   * The colours the canvas games draw with, resolved from the theme tokens at
-   * this moment (a canvas cannot use var()). A hidden probe inside `host`
-   * lets the browser evaluate each CSS expression in the hub's own scope.
-   */
-  function palette(host) {
-    var want = {
-      ink: "var(--hb-ink)",
-      bg: "var(--hb-bg)",
-      acc: "var(--hb-acc)",
-      accDark: "color-mix(in srgb, var(--hb-acc) 55%, black)",
-      light: "color-mix(in srgb, var(--hb-acc) 28%, white)",
-      gold: "var(--hb-gold)",
-      goldLight: "color-mix(in srgb, var(--hb-gold) 40%, white)",
-      goldDark: "color-mix(in srgb, var(--hb-gold) 55%, black)",
-      red: "var(--hb-red)",
-      green: "var(--hb-green)",
-      black: "var(--hb-black)",
-      line: "color-mix(in srgb, var(--hb-ink) 24%, transparent)",
-      wood: "color-mix(in srgb, var(--hb-orange) 42%, black)",
-      woodLight: "color-mix(in srgb, var(--hb-orange) 60%, black)",
-      woodDark: "color-mix(in srgb, var(--hb-orange) 24%, black)",
-      white: "white",
-    };
-    var probe = h("i");
-    probe.style.cssText = "position:absolute;width:0;height:0;visibility:hidden;pointer-events:none";
-    host.appendChild(probe);
-    var out = {};
-    Object.keys(want).forEach(function (k) {
-      probe.style.color = "";
-      probe.style.color = want[k];
-      out[k] = getComputedStyle(probe).color;
-    });
-    probe.remove();
-    return out;
+  /** The result in the middle of the board: "+120" with a line under it. */
+  function banner(host, kind, big, small) {
+    var old = host.querySelector(".hg-banner");
+    if (old) old.remove();
+    var b = h("div", "hg-banner");
+    b.setAttribute("data-kind", kind);
+    b.setAttribute("role", "status");
+    b.appendChild(h("b", null, big));
+    if (small) b.appendChild(h("span", null, small));
+    host.appendChild(b);
+    setTimeout(function () { b.setAttribute("data-out", "1"); setTimeout(function () { b.remove(); }, 350); }, 1900);
+  }
+
+  /** Space starts the main button of a game, unless somebody types or stands on another button. */
+  function onKeys(root, api, fn) {
+    var viaTab = false; // a button you clicked keeps the focus, but space must still play the game and not press it again
+    function track(e) { if (e.type === "pointerdown") viaTab = false; else if (e.key === "Tab") viaTab = true; }
+    document.addEventListener("pointerdown", track, true);
+    document.addEventListener("keydown", track, true);
+    api.onDispose(function () { document.removeEventListener("pointerdown", track, true); document.removeEventListener("keydown", track, true); });
+    function on(e) {
+      if (!root.isConnected || e.ctrlKey || e.metaKey || e.altKey) return;
+      var t = (e.composedPath && e.composedPath()[0]) || e.target;
+      if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+      if ((e.key === " " || e.key === "Enter") && t && t.tagName === "BUTTON" && !t.classList.contains("hg-main") && viaTab) return; // reached with Tab: the button's own key
+      if (fn(e.key.toLowerCase(), e.repeat)) { e.preventDefault(); e.stopPropagation(); }
+    }
+    document.addEventListener("keydown", on, true);
+    api.onDispose(function () { document.removeEventListener("keydown", on, true); });
+  }
+
+  /** Canvas backing store for a CSS size; returns the pixel ratio. */
+  function fit(cv, w, hh) {
+    var dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    cv.width = Math.max(1, Math.round(w * dpr));
+    cv.height = Math.max(1, Math.round(hh * dpr));
+    cv.style.width = w + "px";
+    cv.style.height = hh + "px";
+    return dpr;
   }
 
   /* ================================================================ */
   /* Mines                                                             */
   /* ================================================================ */
 
-  var GEM_SVG =
-    '<svg viewBox="0 0 64 64" aria-hidden="true"><defs>' +
-    '<linearGradient id="hgGemA" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--hg-gem-ll)"/><stop offset=".5" stop-color="var(--hg-gem)"/><stop offset="1" stop-color="var(--hg-gem-d)"/></linearGradient>' +
-    '<linearGradient id="hgGemB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--hg-gem-ll)"/><stop offset="1" stop-color="var(--hg-gem-l)"/></linearGradient></defs>' +
-    '<path d="M16 12h32l12 14-28 30L4 26z" fill="url(#hgGemA)"/>' +
-    '<path d="M16 12h32l-6 14H22z" fill="url(#hgGemB)" opacity=".9"/>' +
-    '<path d="M4 26h18l10 30zM60 26H42L32 56z" fill="var(--hg-gem-d)" opacity=".55"/>' +
-    '<path d="M22 26h20L32 56z" fill="var(--hg-gem)"/>' +
-    '<path d="M18 14l4 10" stroke="white" stroke-width="2.4" stroke-linecap="round" opacity=".85"/></svg>';
-
-  var BOMB_SVG =
-    '<svg viewBox="0 0 64 64" aria-hidden="true"><defs>' +
-    '<radialGradient id="hgBomb" cx=".35" cy=".35" r=".75"><stop offset="0" stop-color="#9aa3b8"/><stop offset=".55" stop-color="#1c202c"/><stop offset="1" stop-color="#0d0f16"/></radialGradient></defs>' +
-    '<circle cx="30" cy="38" r="20" fill="url(#hgBomb)" stroke="white" stroke-opacity=".55" stroke-width="1.5"/>' +
-    '<rect x="36" y="14" width="10" height="9" rx="2" transform="rotate(35 41 18)" fill="darkslategray"/>' +
-    '<path d="M45 13c3-5 8-5 10-2" stroke="tan" stroke-width="2.5" fill="none" stroke-linecap="round"/>' +
-    '<circle cx="56" cy="10" r="4.5" fill="var(--hb-gold)"/><circle cx="56" cy="10" r="2.2" fill="lightyellow"/>' +
-    '<ellipse cx="23" cy="30" rx="6" ry="4" fill="white" opacity=".28" transform="rotate(-35 23 30)"/></svg>';
+  var GEM_SVG = '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M17 12h30l13 15-28 29L4 27z" fill="#12b98a"/><path d="M17 12h30l-7 15H24z" fill="#a8ffe2"/><path d="M4 27h20l8 29z" fill="#0c8f6d"/>' +
+    '<path d="M60 27H40l-8 29z" fill="#0a7a5e"/><path d="M24 27h16l-8 29z" fill="#2fe0ac"/><path d="M17 12l7 15H4z" fill="#5df2c6"/><path d="M47 12l-7 15h20z" fill="#38d8a8"/><path d="M20 15h12l-4 9h-5z" fill="#fff" opacity=".75"/></svg>';
+  var BOMB_SVG = '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M44 18c2-8 8-10 13-7" stroke="#d9b48a" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="57" cy="11" r="5" fill="#ffb02e"/><circle cx="57" cy="11" r="2.500" fill="#fff3c4"/>' +
+    '<rect x="36" y="13" width="13" height="10" rx="2.500" transform="rotate(38 42 18)" fill="#3a4256"/><circle cx="29" cy="38" r="21" fill="#171b27"/><path d="M29 59a21 21 0 0 0 20-27 21 21 0 0 1-34 21 21 21 0 0 0 14 6z" fill="#0a0c13"/><ellipse cx="21" cy="29" rx="7" ry="4.500" transform="rotate(-38 21 29)" fill="#fff" opacity=".5"/></svg>';
 
   function mineMultiplier(mines, picks) {
     var m = 1;
@@ -220,177 +376,202 @@
   function mines(stage, side, api) {
     var round = null; // { bet, mines, field: bool[25], picks, over }
     var mineCount = 3;
+    stage.classList.add("hg-scene", "hg-scene--mines");
 
+    var ladder = h("div", "hg-mn-ladder");
     var board = h("div", "hg-mn-board");
     var tiles = [];
     for (var i = 0; i < 25; i++) {
       (function (idx) {
         var t = btn("hg-mn-tile");
         t.setAttribute("aria-label", "Vak " + (idx + 1));
-        t.style.setProperty("--d", ((idx % 5) + Math.floor(idx / 5)) * 22 + "ms");
         var inner = h("span", "hg-mn-inner");
         inner.appendChild(h("span", "hg-mn-front"));
         var back = h("span", "hg-mn-back");
         inner.appendChild(back);
         t.appendChild(inner);
-        t.addEventListener("click", function () {
-          pick(idx);
-        });
+        t.addEventListener("click", function () { pick(idx); });
         tiles.push({ node: t, back: back });
         board.appendChild(t);
       })(i);
     }
-    stage.appendChild(board);
+    var fitBox = h("div", "hg-mn-fit");
+    fitBox.appendChild(board);
+    stage.appendChild(ladder);
+    stage.appendChild(fitBox);
 
-    var bet = betControl(api, 10);
+    side.appendChild(FX.button());
+    var bet = betControl(api, 10, function () { paint(); });
     side.appendChild(bet.node);
 
     var minesField = h("div", "hg-field");
-    var minesLabel = h("span", "hg-label", "Mijnen: 3");
+    var minesLabel = h("span", "hg-label");
     var slider = h("input", "hg-range");
     slider.type = "range";
     slider.min = "1";
     slider.max = "24";
-    slider.value = "3";
-    slider.addEventListener("input", function () {
-      mineCount = Number(slider.value);
-      minesLabel.textContent = "Mijnen: " + mineCount;
-      paintStats();
-    });
+    slider.setAttribute("aria-label", "Aantal mijnen");
+    slider.addEventListener("input", function () { setMines(Number(slider.value)); });
     minesField.appendChild(minesLabel);
     minesField.appendChild(slider);
+    var presets = h("div", "hg-quick");
+    var presetButtons = [1, 3, 5, 10, 24].map(function (n) {
+      var b = btn("hg-mini", n);
+      b.addEventListener("click", function () { setMines(n); });
+      presets.appendChild(b);
+      return b;
+    });
+    minesField.appendChild(presets);
     side.appendChild(minesField);
+    function setMines(n) { mineCount = n; paint(); }
 
     var stats = h("div", "hg-stats");
-    var sMult = statLine("Vermenigvuldiger");
-    var sNext = statLine("Volgende diamant");
-    var sWin = statLine("Uitbetaling");
-    stats.appendChild(sMult.node);
+    var sNext = statLine("Kans op een diamant"), sWin = statLine("Uitbetaling nu");
     stats.appendChild(sNext.node);
     stats.appendChild(sWin.node);
     side.appendChild(stats);
-
     var main = btn("hg-main", "Start");
     side.appendChild(main);
+    var lucky = btn("hg-ghost", "Willekeurig vak (R)");
+    side.appendChild(lucky);
     var note = h("div", "hg-note", "Zoek diamanten en ontwijk de mijnen. Stop op tijd om je winst te innen.");
     side.appendChild(note);
 
-    function paintStats() {
-      var m = round ? round.mines : mineCount;
-      var picks = round ? round.picks : 0;
-      var cur = mineMultiplier(m, picks);
-      sMult.set(cur.toFixed(2) + "×");
-      sNext.set(picks < 25 - m ? mineMultiplier(m, picks + 1).toFixed(2) + "×" : "–");
-      sWin.set(round && !round.over ? fmt(round.bet * cur) : "–");
-      if (round && !round.over) {
-        main.textContent = round.picks ? "Innen · " + fmt(round.bet * cur) : "Kies een vak";
-        main.disabled = !round.picks;
-        main.setAttribute("data-cash", round.picks ? "1" : "0");
-      } else {
-        main.textContent = "Start";
-        main.disabled = false;
-        main.removeAttribute("data-cash");
+    function live() { return !!round && !round.over; }
+    function paint() {
+      var m = live() ? round.mines : mineCount, picks = live() ? round.picks : 0;
+      slider.value = String(m);
+      minesLabel.textContent = "Mijnen: " + m;
+      presetButtons.forEach(function (b) { b.setAttribute("data-on", b.textContent === String(m) ? "1" : "0"); });
+      var safe = 25 - m - picks;
+      sNext.set(safe > 0 ? Math.round((safe / (25 - picks)) * 100) + "%" : "–");
+      sWin.set(live() ? fmt(Math.floor(round.bet * mineMultiplier(m, picks))) : "–");
+      // the ladder: what every next diamond makes of your bet
+      ladder.textContent = "";
+      var from = Math.max(1, Math.min(picks, 25 - m - 5));
+      for (var k = from; k < from + 6 && k <= 25 - m; k++) {
+        var s = h("span", "hg-mn-step", times(Number(mineMultiplier(m, k).toFixed(2))));
+        s.setAttribute("data-s", k < picks || (k === picks && picks) ? (k === picks ? "now" : "done") : k === picks + 1 ? "next" : "");
+        ladder.appendChild(s);
       }
-    }
-
-    function reset() {
-      tiles.forEach(function (t) {
-        t.node.removeAttribute("data-state");
-        t.node.removeAttribute("data-dim");
-        t.node.removeAttribute("data-boom");
-        t.node.disabled = false;
-        t.back.innerHTML = "";
-      });
+      main.disabled = live() && !round.picks;
+      main.textContent = !live() ? "Start" : round.picks ? "Innen: " + fmt(Math.floor(round.bet * mineMultiplier(m, picks))) : "Kies een vak";
+      main.setAttribute("data-cash", live() && round.picks ? "1" : "0");
+      lucky.disabled = !live();
+      bet.disable(live());
+      slider.disabled = live();
+      presetButtons.forEach(function (b) { b.disabled = live(); });
     }
 
     function start() {
       var b = bet.value();
-      if (!api.take(b)) {
-        note.textContent = "Niet genoeg munten.";
-        return;
-      }
-      reset();
-      var field = [];
+      if (!api.take(b)) { note.textContent = "Niet genoeg munten."; return; }
+      tiles.forEach(function (t) {
+        ["data-state", "data-dim", "data-boom"].forEach(function (a) { t.node.removeAttribute(a); });
+        t.node.disabled = false;
+      });
+      var old = stage.querySelector(".hg-banner");
+      if (old) old.remove();
+      var field = [], placed = 0;
       for (var j = 0; j < 25; j++) field.push(false);
-      var placed = 0;
       while (placed < mineCount) {
         var k = rand(25);
-        if (!field[k]) {
-          field[k] = true;
-          placed++;
-        }
+        if (!field[k]) { field[k] = true; placed++; }
       }
       round = { bet: b, mines: mineCount, field: field, picks: 0, over: false };
       board.setAttribute("data-live", "1");
-      bet.disable(true);
-      slider.disabled = true;
       note.textContent = "Klik op een vak.";
-      paintStats();
+      FX.chip();
+      paint();
     }
 
-    function reveal(idx, dim) {
+    function reveal(idx, dim, delay) {
       var t = tiles[idx];
       if (t.node.getAttribute("data-state")) return;
       var bomb = round.field[idx];
       t.back.innerHTML = bomb ? BOMB_SVG : GEM_SVG;
+      t.node.style.setProperty("--d", (delay || 0) + "ms");
       t.node.setAttribute("data-state", bomb ? "bomb" : "gem");
       if (dim) t.node.setAttribute("data-dim", "1");
       t.node.disabled = true;
     }
 
-    function finish() {
+    /** Turn the rest around, in rings from tile `from`. */
+    function finish(from) {
       round.over = true;
       board.removeAttribute("data-live");
-      for (var j = 0; j < 25; j++) reveal(j, true);
-      bet.disable(false);
-      slider.disabled = false;
-      paintStats();
+      for (var j = 0; j < 25; j++) reveal(j, true, 260 + Math.hypot((j % 5) - (from % 5), ((j / 5) | 0) - ((from / 5) | 0)) * 85);
+      paint();
+    }
+
+    function sparks(idx, colors, n) {
+      if (calm()) return;
+      var t = tiles[idx].node;
+      for (var k = 0; k < n; k++) {
+        var s = h("i", "hg-spark"), a = (k / n) * 6.283 + Math.random() * 0.5, d = 45 + Math.random() * 55;
+        s.style.cssText = "background:" + colors[k % colors.length] + ";--x:" + (Math.cos(a) * d).toFixed(0) + "px;--y:" + (Math.sin(a) * d).toFixed(0) + "px";
+        t.appendChild(s);
+        setTimeout(function (n2) { n2.remove(); }, 700, s);
+      }
     }
 
     function pick(idx) {
-      if (!round || round.over) return;
-      if (tiles[idx].node.getAttribute("data-state")) return;
+      if (!live() || tiles[idx].node.getAttribute("data-state")) return;
       reveal(idx, false);
       if (round.field[idx]) {
         tiles[idx].node.setAttribute("data-boom", "1");
         board.setAttribute("data-shake", "1");
-        setTimeout(function () {
-          board.removeAttribute("data-shake");
-        }, 450);
+        setTimeout(function () { board.removeAttribute("data-shake"); }, 450);
+        FX.noise(0.7, 0.3, 420);
+        FX.tone(120, 0.5, "sine", 0.16, 38);
+        sparks(idx, ["#ffb02e", "#ff5a3c", "#fff3c4"], 16);
         note.textContent = "Boem! Je inzet van " + fmt(round.bet) + " is weg.";
-        floatText(stage, "-" + fmt(round.bet), false);
-        finish();
+        banner(stage, "lose", "Boem!", "-" + fmt(round.bet) + " munten");
+        finish(idx);
         return;
       }
       round.picks++;
-      if (round.picks >= 25 - round.mines) {
-        cashOut();
-        return;
-      }
-      paintStats();
+      FX.tone(520 * Math.pow(1.0595, Math.min(24, round.picks * 2)), 0.22, "triangle", 0.07);
+      FX.tone(1040 * Math.pow(1.0595, Math.min(24, round.picks * 2)), 0.3, "sine", 0.035, 0, 0.05);
+      sparks(idx, ["#5df2c6", "#ffffff"], 8);
+      round.last = idx;
+      if (round.picks >= 25 - round.mines) cashOut();
+      else paint();
     }
 
     function cashOut() {
-      if (!round || round.over || !round.picks) return;
-      var win = Math.floor(round.bet * mineMultiplier(round.mines, round.picks));
+      if (!live() || !round.picks) return;
+      var mult = mineMultiplier(round.mines, round.picks), win = Math.floor(round.bet * mult);
       api.give(win);
       api.record(win - round.bet);
-      note.textContent = "Geïnd: " + fmt(win) + " munten (" + mineMultiplier(round.mines, round.picks).toFixed(2) + "×).";
-      floatText(stage, "+" + fmt(win), true);
-      finish();
+      note.textContent = "Geïnd: " + fmt(win) + " munten.";
+      banner(stage, "win", "+" + fmt(win), times(Number(mult.toFixed(2))));
+      FX.win(mult >= 5);
+      if (mult >= 3) FX.confetti(stage, 100);
+      finish(round.last);
+    }
+    function random() {
+      if (!live()) return;
+      var free = [];
+      tiles.forEach(function (t, k) { if (!t.node.getAttribute("data-state")) free.push(k); });
+      pick(free[rand(free.length)]);
     }
 
-    main.addEventListener("click", function () {
-      if (round && !round.over) cashOut();
-      else start();
+    main.addEventListener("click", function () { if (live()) cashOut(); else start(); });
+    lucky.addEventListener("click", random);
+    onKeys(stage, api, function (k, repeat) {
+      if (repeat) return k === " ";
+      if (k === " ") { if (live()) cashOut(); else start(); return true; }
+      if (k === "r") { random(); return true; }
+      return false;
     });
     // Leaving mid-round: cash out what was found, or hand an untouched bet back.
     api.onDispose(function () {
-      if (!round || round.over) return;
+      if (!live()) return;
       api.give(round.picks ? Math.floor(round.bet * mineMultiplier(round.mines, round.picks)) : round.bet);
       round.over = true;
     });
-    paintStats();
+    paint();
   }
 
   /* ================================================================ */
@@ -398,14 +579,12 @@
   /* ================================================================ */
 
   /*
-   * Fair and physical at the same time. The slot a ball ends in is decided
-   * first, by twelve fair left/right flips (one per peg row), so the odds are
-   * exactly binomial and the payout table below can be calculated. The ball
-   * then really falls: gravity, bouncing off every peg with restitution and a
-   * little friction. Only in free fall between two rows a soft spring nudges
-   * it towards the peg side that was chosen, and a peg it has to pass never
-   * lets it balance on top. The test in the harness drops 20 000 balls through
-   * this exact code: every one ends in its slot.
+   * The slot is decided first, by twelve fair left/right flips (one per peg
+   * row), so the odds are exactly binomial and the payout table below can be
+   * calculated. plinkoFall() then looks for a real fall that ends there, row
+   * by row: gravity and bounces only, with a little chance in every bounce
+   * (no peg is perfectly round). A row where the ball went the other way is
+   * tried again. The whole fall is known before the ball drops.
    *
    * Payouts (x bet) per slot, edge to edge, tuned to a return of about 96 %,
    * the same house edge as Mines and Roulette (97 %).
@@ -417,133 +596,90 @@
     hoog: [30, 16, 7.2, 2.7, 0.8, 0.25, 0.2, 0.25, 0.8, 2.7, 7.2, 16, 30],
   };
 
-  var PL = {
-    W: 600,
-    TOP: 46,
-    R_BALL: 7.5,
-    R_PEG: 4,
-    G: 1050, // px/s², slow and suspenseful on a 600 px board
-    VMAX: 480, // terminal velocity, px/s
-    E: 0.52, // restitution on a peg
-    MU: 0.9, // share of the sliding speed that survives a peg
-    K: 1400, // steering spring, only in free fall
-    C: 30, // and its damping
-    OFF: 5, // aim this far to the chosen side of the next peg
-    SIDE: 6, // a chosen peg is always left on that side, this far from its centre
-  };
-  PL.S = PL.W / (PLINKO_ROWS + 3); // peg spacing
-  PL.ROW_H = PL.S * 0.9;
-  PL.BUCKET_Y = PL.TOP + (PLINKO_ROWS - 1) * PL.ROW_H + PL.ROW_H * 0.75;
-  PL.H = PL.BUCKET_Y + 44;
+  var PL = { W: 600, TOP: 58, S: 42, ROW_H: 39, R_BALL: 9, R_PEG: 4.6, G: 2700, E: 0.42, HZ: 240 };
   PL.BUCKETS = PLINKO_ROWS + 1;
+  PL.BUCKET_Y = PL.TOP + (PLINKO_ROWS - 1) * PL.ROW_H + PL.ROW_H * 0.8; // the ball's centre when it reaches the slots
+  PL.H = PL.BUCKET_Y + 56;
   PL.BUCKET_LEFT = PL.W / 2 - (PL.BUCKETS / 2) * PL.S;
 
   /** Row r has r + 3 pegs, shifted half a gap per row: a triangle. */
   function plinkoPegs() {
     var pegs = [];
     for (var r = 0; r < PLINKO_ROWS; r++) {
-      var n = r + 3;
-      for (var i = 0; i < n; i++) pegs.push({ x: PL.W / 2 + (i - (n - 1) / 2) * PL.S, y: PL.TOP + r * PL.ROW_H, hit: -1 });
+      for (var i = 0, n = r + 3; i < n; i++) pegs.push({ x: PL.W / 2 + (i - (n - 1) / 2) * PL.S, y: PL.TOP + r * PL.ROW_H, row: r, hit: -1e9 });
     }
     return pegs;
   }
 
-  /** Twelve flips -> the gaps the ball must pass and the slot it ends in. */
+  /** Twelve flips -> the middle of the gap the ball goes through in every row, and the slot it ends in. */
   function plinkoPlan() {
-    var path = [];
-    var gx = [];
-    var j = 0;
+    var gx = [], j = 0;
     for (var r = 0; r < PLINKO_ROWS; r++) {
-      var right = rand(2) === 1;
-      path.push(right ? 1 : -1);
-      if (right) j++;
+      if (rand(2) === 1) j++;
       gx.push(PL.W / 2 + (j + 0.5 - (r + 2) / 2) * PL.S);
     }
-    return { path: path, gx: gx, bucket: j };
+    return { gx: gx, bucket: j };
   }
 
-  function plinkoHalfWidth(y) {
-    var r = (y - PL.TOP) / PL.ROW_H;
-    return ((Math.max(0, r) + 2) / 2) * PL.S + PL.S * 0.55;
-  }
-
-  /** One fixed physics step. Returns the index of the peg that was hit, or -1. */
-  function plinkoStep(ball, dt, pegs) {
-    var rf = (ball.y - PL.TOP) / PL.ROW_H;
-    var next = Math.min(PLINKO_ROWS - 1, Math.max(0, Math.ceil(rf)));
-    var contact = PL.R_BALL + PL.R_PEG;
-    var pegX = next === 0 ? PL.W / 2 : ball.plan.gx[next - 1];
-    var pegY = PL.TOP + next * PL.ROW_H;
-    if (ball.y < pegY - contact && (next === 0 || ball.y > pegY - PL.ROW_H + contact)) {
-      ball.vx += (PL.K * (pegX + ball.plan.path[next] * PL.OFF - ball.x) - PL.C * ball.vx) * dt;
-    } else if (rf > PLINKO_ROWS - 1 && ball.y > pegY + contact) {
-      ball.vx += (PL.K * (ball.plan.gx[PLINKO_ROWS - 1] - ball.x) - PL.C * ball.vx) * dt;
-    }
-    ball.vy = Math.min(PL.VMAX, ball.vy + PL.G * dt);
-    ball.x += ball.vx * dt;
-    ball.y += ball.vy * dt;
-
-    var hit = -1;
-    var row = Math.round(rf);
-    for (var rr = Math.max(0, row - 1); rr <= Math.min(PLINKO_ROWS - 1, row + 1); rr++) {
-      var start = ((rr * (rr + 5)) / 2) | 0; // first peg of the row: sum of (3 .. rr + 2)
-      var count = rr + 3;
-      var want = rr === 0 ? PL.W / 2 : ball.plan.gx[rr - 1];
-      for (var p = start; p < start + count; p++) {
-        var peg = pegs[p];
-        var dx = ball.x - peg.x;
-        var dy = ball.y - peg.y;
-        if (rr === next && Math.abs(peg.x - want) < 1 && dx * ball.plan.path[rr] < PL.SIDE) dx = ball.plan.path[rr] * PL.SIDE;
-        var d2 = dx * dx + dy * dy;
-        if (d2 < contact * contact && d2 > 0.0001) {
-          var d = Math.sqrt(d2);
-          var nx = dx / d;
-          var ny = dy / d;
-          ball.x = peg.x + nx * contact;
-          ball.y = peg.y + ny * contact;
-          var vn = ball.vx * nx + ball.vy * ny;
-          if (vn < 0) {
-            var vt = (ball.vx * -ny + ball.vy * nx) * PL.MU;
-            vn = -PL.E * vn;
-            ball.vx = vn * nx + vt * -ny;
-            ball.vy = vn * ny + vt * nx;
-            hit = p;
-          }
+  /** One fixed step of gravity and bouncing; `loose` turns every bounce by up to that many radians. Returns the peg hit or -1. */
+  function plinkoStep(b, pegs, loose) {
+    var dt = 1 / PL.HZ, hit = -1, contact = PL.R_BALL + PL.R_PEG;
+    b.vy += PL.G * dt;
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    var near = Math.round((b.y - PL.TOP) / PL.ROW_H);
+    for (var r = Math.max(0, near - 1); r <= Math.min(PLINKO_ROWS - 1, near + 1); r++) {
+      for (var p = (r * (r + 5)) / 2, end = p + r + 3; p < end; p++) {
+        var dx = b.x - pegs[p].x, dy = b.y - pegs[p].y, d = Math.sqrt(dx * dx + dy * dy);
+        if (d >= contact) continue;
+        var nx = d ? dx / d : 0, ny = d ? dy / d : -1;
+        b.x = pegs[p].x + nx * contact;
+        b.y = pegs[p].y + ny * contact;
+        var a = (Math.random() - 0.5) * 2 * loose, ca = Math.cos(a), sa = Math.sin(a), tx = nx * ca - ny * sa;
+        ny = nx * sa + ny * ca;
+        nx = tx;
+        var vn = b.vx * nx + b.vy * ny;
+        if (vn < 0) {
+          b.vx = (b.vx - (1 + PL.E) * vn * nx) * 0.93;
+          b.vy = (b.vy - (1 + PL.E) * vn * ny) * 0.93;
+          hit = p;
         }
       }
-    }
-    var hw = plinkoHalfWidth(ball.y);
-    if (ball.x < PL.W / 2 - hw) {
-      ball.x = PL.W / 2 - hw;
-      ball.vx = Math.abs(ball.vx) * 0.5;
-    } else if (ball.x > PL.W / 2 + hw) {
-      ball.x = PL.W / 2 + hw;
-      ball.vx = -Math.abs(ball.vx) * 0.5;
     }
     return hit;
   }
 
-  function plinkoNewBall(risk, bet) {
-    // A slight random sideways push; the steering spring still brings it to its planned slot.
-    return { x: PL.W / 2 + (rand(5) - 2) * 0.8, y: 10, vx: (rand(41) - 20) * 1.5, vy: 0, bet: bet, risk: risk, plan: plinkoPlan(), trail: [], settle: 0 };
-  }
-
-  /** Headless run of the exact game physics: which slot did the ball reach, and after how long. */
-  function plinkoRun(pegs) {
-    var ball = plinkoNewBall("midden", 1);
-    var steps = 0;
-    while (ball.y < PL.BUCKET_Y && steps < 6000) {
-      plinkoStep(ball, 1 / 240, pegs);
-      steps++;
+  /** The fall for a plan: { x: [], y: [] } at PL.HZ, plus hits [[step, peg], ...]. */
+  function plinkoFall(plan, pegs) {
+    var parts = [], tries = 0, total = 0;
+    while (parts.length < PLINKO_ROWS) {
+      var r = parts.length, goal = r === PLINKO_ROWS - 1 ? PL.BUCKET_Y : PL.TOP + (r + 0.5) * PL.ROW_H;
+      var from = r ? parts[r - 1].end : { x: PL.W / 2 + (Math.random() - 0.5) * 9, y: 8, vx: (Math.random() - 0.5) * 26, vy: 0 }, b = { x: from.x, y: from.y, vx: from.vx, vy: from.vy }, xs = [], ys = [], hits = [];
+      while (b.y < goal && xs.length < 500) {
+        var hit = plinkoStep(b, pegs, 0.45);
+        if (hit >= 0) hits.push([xs.length, hit]);
+        xs.push(b.x);
+        ys.push(b.y);
+      }
+      // the ball must come through the planned gap, above the next pin and without much sideways speed
+      if (b.y >= goal && Math.abs(b.x - plan.gx[r]) < PL.S * 0.3 && Math.abs(b.vx) < 105) { parts.push({ x: xs, y: ys, hits: hits, end: b }); tries = 0; continue; }
+      if (++total > 60000) throw new Error("plinko: no fall found"); // the test drops thousands of balls and never gets near this
+      // some bounces cannot go the other way any more: then the rows before it are played again too
+      if (++tries > 40) { parts.length = Math.max(0, r - 1 - Math.floor(Math.random() * 3)); tries = 0; }
     }
-    var natural = Math.max(0, Math.min(PL.BUCKETS - 1, Math.floor((ball.x - PL.BUCKET_LEFT) / PL.S)));
-    return { planned: ball.plan.bucket, natural: natural, seconds: steps / 240 };
+    var out = { x: [], y: [], hits: [] };
+    parts.forEach(function (q) {
+      q.hits.forEach(function (t) { out.hits.push([out.x.length + t[0], t[1]]); });
+      out.x = out.x.concat(q.x);
+      out.y = out.y.concat(q.y);
+    });
+    out.tries = total;
+    return out;
   }
 
   /** Exact return of a risk level: sum of binomial odds x payout. */
   function plinkoReturn(risk) {
-    var c = 1;
-    var total = 0;
+    var c = 1, total = 0;
     PLINKO_PAY[risk].forEach(function (m, k) {
       total += (c / Math.pow(2, PLINKO_ROWS)) * m;
       c = (c * (PLINKO_ROWS - k)) / (k + 1);
@@ -551,262 +687,227 @@
     return total;
   }
 
-  /** The numbers the harness checks: odds, payout tables and a physics run. */
+  /** The numbers the test checks: odds, payout tables and a physics run. */
   function plinkoTest(balls) {
-    var pegs = plinkoPegs();
-    var out = { returns: {}, balls: balls, planned: 0, exact: 0, maxSeconds: 0, avgSeconds: 0 };
-    Object.keys(PLINKO_PAY).forEach(function (k) {
-      out.returns[k] = plinkoReturn(k);
-    });
-    var sum = 0;
+    var pegs = plinkoPegs(), out = { returns: {}, balls: balls, planned: 0, exact: 0, maxSeconds: 0, avgSeconds: 0, maxJump: 0, minGap: 1e9, slots: new Array(PL.BUCKETS).fill(0) }, sum = 0;
+    Object.keys(PLINKO_PAY).forEach(function (k) { out.returns[k] = plinkoReturn(k); });
     for (var i = 0; i < balls; i++) {
-      var r = plinkoRun(pegs);
+      var plan = plinkoPlan(), f = plinkoFall(plan, pegs), n = f.x.length;
       out.planned++;
-      if (r.planned === r.natural) out.exact++;
-      sum += r.seconds;
-      if (r.seconds > out.maxSeconds) out.maxSeconds = r.seconds;
+      out.slots[plan.bucket]++;
+      if (Math.floor((f.x[n - 1] - PL.BUCKET_LEFT) / PL.S) === plan.bucket) out.exact++;
+      for (var k = 1; k < n; k++) {
+        out.maxJump = Math.max(out.maxJump, Math.hypot(f.x[k] - f.x[k - 1], f.y[k] - f.y[k - 1]));
+        if (i < 200) for (var p = 0; p < pegs.length; p++) out.minGap = Math.min(out.minGap, Math.hypot(f.x[k] - pegs[p].x, f.y[k] - pegs[p].y));
+      }
+      sum += n / PL.HZ;
+      out.maxTries = Math.max(out.maxTries || 0, f.tries);
+      out.maxSeconds = Math.max(out.maxSeconds, n / PL.HZ);
     }
     out.avgSeconds = balls ? sum / balls : 0;
+    out.contact = PL.R_BALL + PL.R_PEG;
     return out;
   }
 
+  var PL_COL = ["#ff3b57", "#ff5548", "#ff7a3d", "#ff9d36", "#ffbd3a", "#ffd34a", "#ffe07a"]; // edge to middle
+
   function plinko(stage, side, api) {
-    var W = PL.W;
-    var S = PL.S;
-    var H = PL.H;
-    var risk = "midden";
-    var pegs = plinkoPegs();
-    var buckets = PL.BUCKETS;
-    var colors = palette(stage);
-
-    var wrap = h("div", "hg-pl-wrap");
+    var risk = "midden", pegs = plinkoPegs(), balls = [], sparks = [], hitAt = new Array(PL.BUCKETS).fill(-1e9);
+    stage.classList.add("hg-scene", "hg-scene--plinko");
     var canvas = h("canvas", "hg-pl-canvas");
-    wrap.appendChild(canvas);
-    var labels = h("div", "hg-pl-labels");
-    wrap.appendChild(labels);
-    stage.appendChild(wrap);
-    var ctx = canvas.getContext("2d");
+    canvas.setAttribute("role", "img");
+    canvas.setAttribute("aria-label", "Plinkobord met twaalf rijen pinnen");
+    stage.appendChild(canvas);
+    var ctx = canvas.getContext("2d"), back = document.createElement("canvas"), k = 1, ox = 0, oy = 0, dpr = 1;
 
-    function paintLabels() {
-      labels.textContent = "";
-      PLINKO_PAY[risk].forEach(function (m, idx) {
-        var l = h("span", "hg-pl-bucket", m + "×");
-        l.style.setProperty("--t", (Math.abs(idx - (buckets - 1) / 2) / ((buckets - 1) / 2)).toFixed(3));
-        l.style.left = ((PL.BUCKET_LEFT + idx * S) / W) * 100 + "%";
-        l.style.width = (S / W) * 100 + "%";
-        labels.appendChild(l);
-      });
-    }
-
-    var balls = [];
-    var history = h("div", "hg-history");
-
+    side.appendChild(FX.button());
     var bet = betControl(api, 10);
     side.appendChild(bet.node);
-    var riskCtl = segmented("Risico", [["laag", "Laag"], ["midden", "Midden"], ["hoog", "Hoog"]], risk, function (v) {
-      risk = v;
-      paintLabels();
-      paintOdds();
-    });
-    side.appendChild(riskCtl.node);
+    side.appendChild(segmented("Risico", [["laag", "Laag"], ["midden", "Midden"], ["hoog", "Hoog"]], risk, function (v) { risk = v; paintOdds(); draw(performance.now()); }).node);
     var drop = btn("hg-main", "Laat vallen");
     side.appendChild(drop);
-    var odds = statLine("Terugbetaling");
-    var stats = h("div", "hg-stats");
-    stats.appendChild(odds.node);
+    var stats = h("div", "hg-stats"), sBack = statLine("Terugbetaling"), sNet = statLine("Deze sessie"), net = 0;
+    stats.appendChild(sBack.node);
+    stats.appendChild(sNet.node);
     side.appendChild(stats);
-    function paintOdds() {
-      odds.set((plinkoReturn(risk) * 100).toFixed(1) + "%");
-    }
+    function paintOdds() { sBack.set((plinkoReturn(risk) * 100).toFixed(1).replace(".", ",") + "%"); }
     paintOdds();
-    side.appendChild(h("span", "hg-label", "Laatste"));
-    side.appendChild(history);
-    var note = h("div", "hg-note", "Elke bal kost je inzet. Waar hij landt, bepaalt de vermenigvuldiger.");
+    sNet.set("0");
+    var addHistory = historyRow(side, "Laatste ballen", 8);
+    var note = h("div", "hg-note", "Hou de knop (of spatie) ingedrukt voor een regen van ballen.");
     side.appendChild(note);
 
-    var scale = 1;
+    function tint(idx) { return PL_COL[Math.min(idx, PL.BUCKETS - 1 - idx)]; }
+
+    /** Everything that never moves, drawn once per size: the light behind the board and the pins. */
     function resize() {
-      var cssW = wrap.clientWidth || W;
-      var dpr = Math.min(window.devicePixelRatio || 1, 3);
-      scale = cssW / W;
-      canvas.width = Math.round(cssW * dpr);
-      canvas.height = Math.round(H * scale * dpr);
-      canvas.style.height = H * scale + "px";
-      ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
-      labels.style.top = (PL.BUCKET_Y - 4) * scale + "px";
+      var W = stage.clientWidth, H = stage.clientHeight;
+      if (!W || !H) return;
+      dpr = fit(canvas, W, H);
+      k = Math.min((W - 24) / PL.W, (H - 20) / PL.H);
+      ox = (W - PL.W * k) / 2;
+      oy = (H - PL.H * k) / 2;
+      back.width = canvas.width;
+      back.height = canvas.height;
+      var c = back.getContext("2d");
+      c.setTransform(dpr * k, 0, 0, dpr * k, ox * dpr, oy * dpr);
+      var g = c.createRadialGradient(PL.W / 2, 200, 20, PL.W / 2, 260, 380);
+      g.addColorStop(0, "rgba(120,130,255,.26)");
+      g.addColorStop(1, "rgba(120,130,255,0)");
+      c.fillStyle = g;
+      c.fillRect(-400, -100, 1400, 900);
+      pegs.forEach(function (p) {
+        c.fillStyle = "rgba(4,6,22,.5)";
+        c.beginPath(); c.ellipse(p.x + 2.5, p.y + 5, PL.R_PEG * 1.15, PL.R_PEG, 0, 0, 7); c.fill();
+        var m = c.createRadialGradient(p.x - 1.6, p.y - 1.8, 0.4, p.x, p.y, PL.R_PEG);
+        m.addColorStop(0, "#ffffff"); m.addColorStop(0.45, "#d5dcff"); m.addColorStop(1, "#7480c4");
+        c.fillStyle = m;
+        c.beginPath(); c.arc(p.x, p.y, PL.R_PEG, 0, 7); c.fill();
+      });
       draw(performance.now());
     }
     var ro = typeof ResizeObserver === "function" ? new ResizeObserver(resize) : null;
-    if (ro) ro.observe(wrap);
-    api.onDispose(function () {
-      if (ro) ro.disconnect();
-      stop();
-      balls.forEach(function (ball) {
-        var win = Math.round(ball.bet * PLINKO_PAY[ball.risk][ball.plan.bucket]);
-        if (win > 0) api.give(win);
-      });
-      balls = [];
-    });
+    if (ro) ro.observe(stage);
 
-    function land(ball, now) {
-      var idx = ball.plan.bucket;
-      var m = PLINKO_PAY[ball.risk][idx];
-      var win = Math.round(ball.bet * m);
-      if (win > 0) api.give(win);
-      api.record(win - ball.bet);
-      var label = labels.children[idx];
-      if (label) {
-        label.removeAttribute("data-hit");
-        void label.offsetWidth;
-        label.setAttribute("data-hit", "1");
-      }
-      var chip = h("span", "hg-hist", m + "×");
-      chip.style.setProperty("--t", (Math.abs(idx - (buckets - 1) / 2) / ((buckets - 1) / 2)).toFixed(3));
-      history.insertBefore(chip, history.firstChild);
-      while (history.children.length > 8) history.lastChild.remove();
-      floatText(wrap, (win >= ball.bet ? "+" : "") + fmt(win - ball.bet), win >= ball.bet, (PL.BUCKET_LEFT + (idx + 0.5) * S) * scale, (PL.BUCKET_Y - 30) * scale);
-    }
-
-    function step(dt, now) {
-      for (var k = balls.length - 1; k >= 0; k--) {
-        var ball = balls[k];
-        if (ball.settle) {
-          if (now - ball.settle >= 240) {
-            land(ball, now);
-            balls.splice(k, 1);
-          }
-          continue;
-        }
-        var hit = plinkoStep(ball, dt, pegs);
-        if (hit >= 0) pegs[hit].hit = now;
-        ball.trail.push(ball.x, ball.y);
-        if (ball.trail.length > 24) ball.trail.splice(0, 2);
-        if (ball.y >= PL.BUCKET_Y) {
-          ball.settle = now;
-          // The slot is already decided; the last few pixels glide in.
-          ball.sx = ball.x;
-          ball.x = ball.sx;
-        }
-      }
+    function slot(c, x, y, w, hh, r) {
+      c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + hh, r); c.arcTo(x + w, y + hh, x, y + hh, r); c.arcTo(x, y + hh, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
     }
 
     function draw(now) {
-      ctx.clearRect(0, 0, W, H);
-      // Slot dividers.
-      ctx.strokeStyle = colors.line;
-      ctx.lineWidth = 2;
-      ctx.lineCap = "round";
-      for (var d = 0; d <= buckets; d++) {
-        var dx = PL.BUCKET_LEFT + d * S;
-        ctx.beginPath();
-        ctx.moveTo(dx, PL.BUCKET_Y - 12);
-        ctx.lineTo(dx, H - 6);
-        ctx.stroke();
-      }
-      // Pegs, lit for a moment after a hit.
-      for (var p = 0; p < pegs.length; p++) {
-        var peg = pegs[p];
-        var glow = peg.hit > 0 ? Math.max(0, 1 - (now - peg.hit) / 380) : 0;
-        if (glow > 0) {
-          ctx.globalAlpha = 0.4 * glow;
-          ctx.fillStyle = colors.gold;
-          ctx.beginPath();
-          ctx.arc(peg.x, peg.y, PL.R_PEG + 7 * glow, 0, Math.PI * 2);
-          ctx.fill();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(back, 0, 0);
+      ctx.setTransform(dpr * k, 0, 0, dpr * k, ox * dpr, oy * dpr);
+      // a pin that was just hit lights up and sends out a ring
+      pegs.forEach(function (p) {
+        var a = (now - p.hit) / 420;
+        if (a < 0 || a >= 1) return;
+        ctx.globalAlpha = (1 - a) * 0.55;
+        ctx.strokeStyle = "#ffe07a"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(p.x, p.y, PL.R_PEG + 13 * a, 0, 7); ctx.stroke();
+        ctx.globalAlpha = 1 - a;
+        ctx.fillStyle = "#fff0b3";
+        ctx.beginPath(); ctx.arc(p.x, p.y, PL.R_PEG + 0.6, 0, 7); ctx.fill();
+        ctx.globalAlpha = 1;
+      });
+      // balls (behind the slots, so they sink into them)
+      balls.forEach(function (b) {
+        var step = Math.min(b.f.x.length - 1.001, Math.max(0, (now - b.t0) / 1000 * PL.HZ)), i = Math.floor(step), q = step - i, f = b.f;
+        var x = f.x[i] + (f.x[i + 1] - f.x[i]) * q, y = f.y[i] + (f.y[i + 1] - f.y[i]) * q;
+        if (b.done) y += Math.min(1, (now - b.done) / 160) * 34;
+        for (var s = 8; s >= 1; s--) {
+          var j = i - s * 5;
+          if (j < 0 || b.done) continue;
+          ctx.globalAlpha = 0.2 * (1 - s / 9);
+          ctx.fillStyle = b.col;
+          ctx.beginPath(); ctx.arc(f.x[j], f.y[j], PL.R_BALL * (1 - s * 0.07), 0, 7); ctx.fill();
         }
-        // Neon peg: accent glow (gold right after a hit), dark core, small white highlight.
-        var lit = glow > 0.3;
-        ctx.save();
-        ctx.shadowColor = lit ? colors.gold : colors.acc;
-        ctx.shadowBlur = 8 + 8 * glow;
-        ctx.fillStyle = lit ? colors.goldLight : colors.acc;
-        ctx.beginPath();
-        ctx.arc(peg.x, peg.y, PL.R_PEG, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-        ctx.fillStyle = colors.white;
-        ctx.beginPath();
-        ctx.arc(peg.x - PL.R_PEG * 0.3, peg.y - PL.R_PEG * 0.35, PL.R_PEG * 0.3, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-      for (var k = 0; k < balls.length; k++) {
-        var ball = balls[k];
-        var t = ball.trail;
-        for (var i = 0; i < t.length; i += 2) {
-          ctx.globalAlpha = (i / t.length) * 0.35;
-          ctx.fillStyle = colors.acc;
-          ctx.beginPath();
-          ctx.arc(t[i], t[i + 1], PL.R_BALL * (0.4 + (i / t.length) * 0.5), 0, Math.PI * 2);
-          ctx.fill();
-        }
-        var f = ball.settle ? Math.min(1, (now - ball.settle) / 240) : 0;
-        var by = ball.y + f * 14;
-        ctx.globalAlpha = 1 - f * 0.9;
-        // Glow halo around the ball.
-        var halo = ctx.createRadialGradient(ball.x, by, PL.R_BALL * 0.6, ball.x, by, PL.R_BALL * 2.8);
-        halo.addColorStop(0, colors.acc);
-        halo.addColorStop(1, "transparent");
-        ctx.save();
-        ctx.globalAlpha = (1 - f) * 0.45;
-        ctx.fillStyle = halo;
-        ctx.beginPath();
-        ctx.arc(ball.x, by, PL.R_BALL * 2.8, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-        var g = ctx.createRadialGradient(ball.x - 1.5, by - 1.5, 0.5, ball.x, by, PL.R_BALL);
-        g.addColorStop(0, colors.white);
-        g.addColorStop(0.35, colors.light);
-        g.addColorStop(1, colors.acc);
-        ctx.save();
-        ctx.shadowColor = colors.acc;
-        ctx.shadowBlur = 14;
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = "rgba(4,6,22,.45)";
+        ctx.beginPath(); ctx.arc(x + 3, y + 6, PL.R_BALL * 0.95, 0, 7); ctx.fill();
+        var g = ctx.createRadialGradient(x - 3, y - 3.5, 0.5, x, y, PL.R_BALL);
+        g.addColorStop(0, "#fff"); g.addColorStop(0.32, b.light); g.addColorStop(1, b.col);
         ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(ball.x, by, PL.R_BALL * (1 - f * 0.35), 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+        ctx.beginPath(); ctx.arc(x, y, PL.R_BALL, 0, 7); ctx.fill();
+      });
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      for (var s2 = 0; s2 < PL.BUCKETS; s2++) {
+        var a2 = (now - hitAt[s2]) / 420, push = a2 >= 0 && a2 < 1 ? Math.sin(a2 * Math.PI) * 9 * (1 - a2 * 0.4) : 0, col = tint(s2);
+        var bx = PL.BUCKET_LEFT + s2 * PL.S + 2, by = PL.BUCKET_Y + 6 + push, bw = PL.S - 4;
+        if (push) { ctx.shadowColor = col; ctx.shadowBlur = 26 * dpr; }
+        ctx.fillStyle = "rgba(0,0,0,.35)"; slot(ctx, bx, by + 4, bw, 32, 8); ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = col; slot(ctx, bx, by, bw, 32, 8); ctx.fill();
+        ctx.fillStyle = "rgba(255,255,255,.3)"; slot(ctx, bx + 3, by + 2.5, bw - 6, 9, 5); ctx.fill();
+        var m = times(PLINKO_PAY[risk][s2]);
+        ctx.fillStyle = "#2b0c12";
+        ctx.font = "800 " + (m.length > 5 ? 11 : 13) + "px system-ui, sans-serif";
+        ctx.fillText(m, bx + bw / 2, by + 17);
       }
+      sparks.forEach(function (p) {
+        ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 2)); ctx.fillStyle = p.c;
+        if (p.t) { ctx.font = "900 19px system-ui, sans-serif"; ctx.fillText(p.t, p.x, p.y); }
+        else { ctx.beginPath(); ctx.arc(p.x, p.y, 2.6, 0, 7); ctx.fill(); }
+      });
       ctx.globalAlpha = 1;
     }
 
-    var frame = 0;
-    var last = 0;
-    var lastHit = 0;
+    function pay(b) {
+      var win = Math.round(b.bet * PLINKO_PAY[b.risk][b.slot]);
+      if (win > 0) api.give(win);
+      return win;
+    }
+    function land(b, now) {
+      var idx = b.slot, m = PLINKO_PAY[b.risk][idx], win = pay(b), diff = win - b.bet, x = PL.BUCKET_LEFT + (idx + 0.5) * PL.S;
+      api.record(diff);
+      net += diff;
+      sNet.set((net > 0 ? "+" : "") + fmt(net));
+      hitAt[idx] = now;
+      var chip = h("span", "hg-hist", times(m));
+      chip.style.setProperty("--c", tint(idx));
+      addHistory(chip);
+      sparks.push({ t: (diff > 0 ? "+" : "") + fmt(diff), x: x, y: PL.BUCKET_Y - 14, vx: 0, vy: -46, g: 0, life: 1.1, c: diff >= 0 ? "#7dffb0" : "#ff9aa5" });
+      if (m > 1 && !calm()) for (var i = 0; i < Math.min(46, 8 + m * 3); i++) sparks.push({ x: x, y: PL.BUCKET_Y, vx: (Math.random() - 0.5) * 260, vy: -120 - Math.random() * 260, g: 620, life: 0.5 + Math.random() * 0.5, c: i % 3 ? tint(idx) : "#fff" });
+      if (m >= 7) { FX.win(true); FX.confetti(stage, 120); }
+      else if (m > 1) { FX.tone(660, 0.18, "triangle", 0.06, 880); FX.tone(990, 0.22, "triangle", 0.045, 0, 0.07); }
+      else FX.tone(190, 0.14, "sine", 0.07, 120);
+    }
+
+    var frame = 0, last = 0, lastBusy = 0, lastTick = 0;
     function loop(now) {
       frame = 0;
-      if (!wrap.isConnected) return;
+      if (!stage.isConnected) return;
       var dt = Math.min(0.05, (now - (last || now)) / 1000);
       last = now;
-      // Fixed sub-steps: the same fall at 60 or 144 Hz, and no tunnelling.
-      var sub = Math.max(1, Math.ceil(dt / (1 / 240)));
-      for (var s = 0; s < sub; s++) step(dt / sub, now);
-      if (balls.length) lastHit = now;
+      for (var i = balls.length - 1; i >= 0; i--) {
+        var b = balls[i], step = (now - b.t0) / 1000 * PL.HZ;
+        while (b.next < b.f.hits.length && b.f.hits[b.next][0] <= step) {
+          var p = pegs[b.f.hits[b.next++][1]];
+          if (p.hit !== now && now - lastTick > 28) { FX.tone(620 + p.row * 48, 0.05, "sine", 0.03); lastTick = now; }
+          p.hit = now;
+        }
+        if (!b.done && step >= b.f.x.length - 1) { b.done = now; land(b, now); }
+        else if (b.done && now - b.done > 170) balls.splice(i, 1);
+      }
+      sparks = sparks.filter(function (p) { p.life -= dt; p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; return p.life > 0; });
+      if (balls.length || sparks.length) lastBusy = now;
       draw(now);
-      if (balls.length || now - lastHit < 450) frame = requestAnimationFrame(loop);
+      if (now - lastBusy < 600) frame = requestAnimationFrame(loop);
       else last = 0;
     }
-    function kick() {
+
+    var COLORS = [["#ff4d6d", "#ffb3c1"], ["#ffb703", "#ffe8a3"], ["#3ddc97", "#c4ffe4"], ["#4cc9f0", "#cdf3ff"], ["#b07bff", "#e6d6ff"]], dropped = 0;
+    function dropBall() {
+      if (balls.length >= 40) return;
+      var b = bet.value();
+      if (!api.take(b)) { note.textContent = "Niet genoeg munten."; stopHold(); return; }
+      var plan = plinkoPlan(), c = COLORS[dropped++ % COLORS.length], now = performance.now();
+      balls.push({ bet: b, risk: risk, slot: plan.bucket, f: plinkoFall(plan, pegs), t0: now, next: 0, done: 0, col: c[0], light: c[1] });
+      lastBusy = now;
       if (!frame) frame = requestAnimationFrame(loop);
     }
-    function stop() {
-      if (frame) cancelAnimationFrame(frame);
-      frame = 0;
-    }
-
-    drop.addEventListener("click", function () {
-      var b = bet.value();
-      if (balls.length >= 12) return;
-      if (!api.take(b)) {
-        note.textContent = "Niet genoeg munten.";
-        return;
-      }
-      colors = palette(stage); // follows a theme that changed meanwhile
-      balls.push(plinkoNewBall(risk, b));
-      kick();
+    // one press is one ball; holding on keeps them coming
+    var hold = 0;
+    function stopHold() { clearInterval(hold); hold = 0; }
+    function startHold() { stopHold(); dropBall(); hold = setInterval(dropBall, 170); }
+    drop.addEventListener("pointerdown", function (e) { if (e.button === 0) startHold(); });
+    ["pointerup", "pointercancel", "blur"].forEach(function (t) { window.addEventListener(t, stopHold); });
+    drop.addEventListener("click", function (e) { if (e.detail === 0) dropBall(); }); // keyboard or screen reader
+    onKeys(stage, api, function (key, repeat) {
+      if (key !== " ") return false;
+      if (!repeat || performance.now() - lastDrop > 170) { lastDrop = performance.now(); dropBall(); }
+      return true;
     });
-
-    paintLabels();
+    var lastDrop = 0;
+    api.onDispose(function () {
+      if (ro) ro.disconnect();
+      stopHold();
+      ["pointerup", "pointercancel", "blur"].forEach(function (t) { window.removeEventListener(t, stopHold); });
+      cancelAnimationFrame(frame);
+      balls.forEach(function (b) { if (!b.done) pay(b); });
+      balls = [];
+    });
     resize();
   }
 
@@ -816,320 +917,338 @@
 
   /*
    * One standard 52-card deck, shuffled (Fisher-Yates on the crypto source)
-   * and reshuffled when fewer than 15 cards are left. The dealer stands on
-   * every 17. Blackjack pays 3:2, a win 1:1, a push gives the bet back, and
-   * double down takes exactly one more card for a second bet.
+   * and reshuffled before a round when fewer than 20 cards are left. The
+   * dealer stands on every 17. Blackjack pays 3:2, a win 1:1, a push gives
+   * the bet back, double takes exactly one more card for a second bet, and a
+   * pair can be split once into two hands (21 after a split pays 1:1).
    */
   var SUITS = ["♠", "♥", "♦", "♣"];
   var RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
 
   function newDeck() {
     var deck = [];
-    SUITS.forEach(function (s) {
-      RANKS.forEach(function (r) {
-        deck.push({ rank: r, suit: s });
-      });
-    });
+    SUITS.forEach(function (s) { RANKS.forEach(function (r) { deck.push({ rank: r, suit: s }); }); });
     for (var i = deck.length - 1; i > 0; i--) {
-      var j = rand(i + 1);
-      var t = deck[i];
+      var j = rand(i + 1), t = deck[i];
       deck[i] = deck[j];
       deck[j] = t;
     }
     return deck;
   }
 
+  function cardValue(c) { return c.rank === "A" ? 11 : Number(c.rank) || 10; }
   /** Best total of a hand: aces count 11 while that does not bust. */
   function handTotal(cards) {
-    var total = 0;
-    var aces = 0;
-    cards.forEach(function (c) {
-      if (c.rank === "A") {
-        aces++;
-        total += 11;
-      } else {
-        total += "JQK".indexOf(c.rank) !== -1 || c.rank === "10" ? 10 : Number(c.rank);
-      }
-    });
-    while (total > 21 && aces > 0) {
-      total -= 10;
-      aces--;
-    }
+    var total = 0, aces = 0;
+    cards.forEach(function (c) { total += cardValue(c); if (c.rank === "A") aces++; });
+    while (total > 21 && aces > 0) { total -= 10; aces--; }
     return { total: total, soft: aces > 0 };
   }
+  function isBlackjack(cards) { return cards.length === 2 && handTotal(cards).total === 21; }
 
-  function isBlackjack(cards) {
-    return cards.length === 2 && handTotal(cards).total === 21;
-  }
-
-  /** A playing card drawn with CSS: corner index, big suit, a patterned back. */
-  function cardNode(card, faceDown) {
-    var red = card.suit === "♥" || card.suit === "♦";
-    var node = h("div", "hg-card");
-    node.setAttribute("data-red", red ? "1" : "0");
-    var inner = h("div", "hg-card-in");
-    var front = h("div", "hg-card-face");
-    var tl = h("span", "hg-card-idx");
-    tl.appendChild(h("b", null, card.rank));
-    tl.appendChild(h("i", null, card.suit));
-    front.appendChild(tl);
-    front.appendChild(h("span", "hg-card-pip", card.suit));
-    var br = h("span", "hg-card-idx hg-card-idx--br");
-    br.appendChild(h("b", null, card.rank));
-    br.appendChild(h("i", null, card.suit));
-    front.appendChild(br);
-    var back = h("div", "hg-card-back");
-    inner.appendChild(front);
-    inner.appendChild(back);
-    node.appendChild(inner);
-    if (faceDown) node.setAttribute("data-down", "1");
-    return node;
+  /** What a finished hand pays back. `split` hands have no blackjack. Returns { kind, back }. */
+  function bjSettle(cards, bet, dealer, split) {
+    var p = handTotal(cards).total, d = handTotal(dealer).total, pbj = !split && isBlackjack(cards), dbj = isBlackjack(dealer);
+    if (p > 21) return { kind: "lose", back: 0 };
+    if (pbj && !dbj) return { kind: "blackjack", back: Math.round(bet * 2.5) };
+    if (dbj && !pbj) return { kind: "lose", back: 0 };
+    if (d > 21 || p > d) return { kind: "win", back: bet * 2 };
+    return p === d ? { kind: "push", back: bet } : { kind: "lose", back: 0 };
   }
 
   function blackjack(stage, side, api) {
-    var deck = newDeck();
-    var player = [];
-    var dealer = [];
-    var phase = "idle"; // idle | player | dealer
-    var staked = 0;
-    var alive = true;
-    var timers = [];
-    api.onDispose(function () {
-      alive = false;
-      timers.forEach(clearTimeout);
-    });
-    function later(fn, ms) {
-      timers.push(
-        setTimeout(function () {
-          if (alive) fn();
-        }, ms)
-      );
-    }
+    var deck = newDeck(), dealer = [], hands = [], active = 0, phase = "idle", busy = false, timers = []; // phase: idle | deal | player | dealer
+    stage.classList.add("hg-scene", "hg-scene--felt");
+    var tally = { w: 0, l: 0, p: 0 };
+    function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
 
-    var table = h("div", "hg-bj-table");
-    var dealerRow = h("div", "hg-bj-row");
-    var dealerTag = h("span", "hg-bj-tag", "Bank");
-    var dealerCards = h("div", "hg-bj-cards");
-    dealerRow.appendChild(dealerTag);
-    dealerRow.appendChild(dealerCards);
-    var msg = h("div", "hg-bj-msg", "Plaats je inzet en deel.");
-    var playerRow = h("div", "hg-bj-row");
-    var playerTag = h("span", "hg-bj-tag", "Jij");
-    var playerCards = h("div", "hg-bj-cards");
-    playerRow.appendChild(playerTag);
-    playerRow.appendChild(playerCards);
+    var table = h("div", "hg-bj");
+    table.innerHTML = '<svg class="hg-bj-print" viewBox="0 0 800 220" aria-hidden="true"><defs><path id="hgBjA" d="M90 20Q400 190 710 20"/><path id="hgBjB" d="M120 62Q400 218 680 62"/></defs>' +
+      '<text font-size="25" letter-spacing="4"><textPath href="#hgBjA" startOffset="50%" text-anchor="middle">BLACKJACK BETAALT 3 OP 2</textPath></text>' +
+      '<text font-size="14.500" letter-spacing="3" opacity=".8"><textPath href="#hgBjB" startOffset="50%" text-anchor="middle">DE BANK BLIJFT OP 17</textPath></text></svg>';
     var shoe = h("div", "hg-bj-shoe");
-    table.appendChild(shoe);
-    table.appendChild(dealerRow);
-    table.appendChild(msg);
-    table.appendChild(playerRow);
+    shoe.appendChild(h("i"));
+    var dealerRow = h("div", "hg-bj-row"), dealerCards = h("div", "hg-bj-cards"), dealerTag = h("span", "hg-bj-tag");
+    dealerRow.appendChild(dealerCards);
+    dealerRow.appendChild(dealerTag);
+    var msg = h("div", "hg-bj-msg");
+    msg.setAttribute("role", "status");
+    var playerRow = h("div", "hg-bj-hands");
+    var acts = h("div", "hg-bj-acts");
+    function action(text, key, cls, fn) {
+      var b = btn("hg-bj-act " + cls, text);
+      b.appendChild(h("kbd", null, key));
+      b.addEventListener("click", fn);
+      acts.appendChild(b);
+      return b;
+    }
+    var hitBtn = action("Kaart", "K", "hg-bj-act--hit", hit), standBtn = action("Blijven", "B", "hg-bj-act--stand", stand);
+    var dblBtn = action("Verdubbel", "V", "", double), splitBtn = action("Splits", "S", "", split);
+    [shoe, dealerRow, msg, playerRow, acts].forEach(function (n) { table.appendChild(n); });
     stage.appendChild(table);
 
-    var bet = betControl(api, 10);
+    side.appendChild(FX.button());
+    var bet = betControl(api, 10, paintBet);
     side.appendChild(bet.node);
     var dealBtn = btn("hg-main", "Delen");
     side.appendChild(dealBtn);
-    var actions = h("div", "hg-row hg-row--3");
-    var hitBtn = btn("hg-ghost", "Kaart");
-    var standBtn = btn("hg-ghost", "Blijven");
-    var dblBtn = btn("hg-ghost", "Verdubbel");
-    actions.appendChild(hitBtn);
-    actions.appendChild(standBtn);
-    actions.appendChild(dblBtn);
-    side.appendChild(actions);
-    var wins = statLine("Gewonnen");
-    var losses = statLine("Verloren");
-    var pushes = statLine("Gelijk");
-    var stats = h("div", "hg-stats");
-    stats.appendChild(wins.node);
-    stats.appendChild(losses.node);
-    stats.appendChild(pushes.node);
+    var stats = h("div", "hg-stats"), wins = statLine("Gewonnen"), losses = statLine("Verloren"), pushes = statLine("Gelijk");
+    [wins, losses, pushes].forEach(function (s) { stats.appendChild(s.node); });
     side.appendChild(stats);
-    var tally = { w: 0, l: 0, p: 0 };
-    function paintTally() {
-      wins.set(String(tally.w));
-      losses.set(String(tally.l));
-      pushes.set(String(tally.p));
-    }
-    paintTally();
-    side.appendChild(h("span", "hg-label", "Laatste"));
-    var history = h("div", "hg-history");
-    side.appendChild(history);
-    side.appendChild(h("div", "hg-note", "De bank blijft op 17. Blackjack betaalt 3 op 2."));
+    var addHistory = historyRow(side, "Laatste handen", 10);
+    side.appendChild(h("div", "hg-note", "Kom zo dicht mogelijk bij 21 zonder erover te gaan. Een paar mag je één keer splitsen."));
 
-    function lock() {
-      var playing = phase === "player";
+    function say(t, kind) {
+      msg.textContent = t;
+      if (kind) msg.setAttribute("data-kind", kind); else msg.removeAttribute("data-kind");
+    }
+    function newHand(cards, amount) {
+      var hand = { cards: cards, bet: amount, done: false };
+      hand.node = h("div", "hg-bj-row hg-bj-hand");
+      hand.row = h("div", "hg-bj-cards");
+      hand.tag = h("span", "hg-bj-tag");
+      hand.spot = h("div", "hg-bj-spot");
+      var line = h("div", "hg-bj-line");
+      line.appendChild(hand.spot);
+      line.appendChild(hand.tag);
+      hand.node.appendChild(hand.row);
+      hand.node.appendChild(line);
+      playerRow.appendChild(hand.node);
+      paintSpot(hand);
+      return hand;
+    }
+    function paintSpot(hand) {
+      hand.spot.textContent = "";
+      hand.spot.appendChild(chipStack(hand.bet));
+      hand.spot.appendChild(h("b", null, fmt(hand.bet)));
+    }
+    /** Before a round the bet already lies on the table. */
+    function paintBet() {
+      if (phase !== "idle") return;
+      if (hands.length) return;
+      playerRow.textContent = "";
+      newHand([], bet.value());
+    }
+
+    /** Only cards that lie face up count in the numbers on the table. */
+    function seen(cards, row) { return cards.filter(function (c, i) { return row.children[i] && !row.children[i].hasAttribute("data-down"); }); }
+    function paint() {
+      hands.forEach(function (hd, i) {
+        var up = seen(hd.cards, hd.row), t = handTotal(up);
+        hd.tag.textContent = up.length ? (t.soft && t.total < 21 ? t.total - 10 + " / " + t.total : t.total) : "";
+        hd.tag.setAttribute("data-bust", t.total > 21 ? "1" : "0");
+        hd.node.setAttribute("data-active", phase === "player" && hands.length > 1 && i === active ? "1" : "0");
+      });
+      var open = seen(dealer, dealerCards), d = handTotal(open);
+      dealerTag.textContent = open.length ? d.total : "";
+      dealerTag.setAttribute("data-bust", d.total > 21 ? "1" : "0");
+      var on = phase === "player", hd2 = hands[active], two = on && hd2.cards.length === 2 && api.coins() >= hd2.bet;
       bet.disable(phase !== "idle");
       dealBtn.disabled = phase !== "idle";
-      hitBtn.disabled = !playing;
-      standBtn.disabled = !playing;
-      dblBtn.disabled = !(playing && player.length === 2 && api.coins() >= staked);
+      acts.setAttribute("data-on", on ? "1" : "0");
+      hitBtn.disabled = standBtn.disabled = !on;
+      dblBtn.disabled = !two;
+      splitBtn.disabled = !(two && hands.length === 1 && cardValue(hd2.cards[0]) === cardValue(hd2.cards[1]));
+      wins.set(tally.w); losses.set(tally.l); pushes.set(tally.p);
     }
 
-    function paintTotals() {
-      var p = handTotal(player);
-      playerTag.textContent = player.length ? "Jij · " + p.total + (p.soft && p.total < 21 ? " (zacht)" : "") : "Jij";
-      var shown = phase === "player" || phase === "deal" ? dealer.slice(0, 1) : dealer;
-      var d = handTotal(shown);
-      dealerTag.textContent = dealer.length ? "Bank · " + d.total : "Bank";
+    /** Cards that already lie there glide aside for the new one. */
+    function glide(row, change) {
+      var old = Array.prototype.map.call(row.children, function (n) { return [n, n.getBoundingClientRect().left]; });
+      change();
+      old.forEach(function (o) {
+        var dx = o[1] - o[0].getBoundingClientRect().left;
+        if (dx && o[0].animate) o[0].animate([{ transform: "translateX(" + dx + "px)" }, { transform: "none" }], { duration: 380, easing: "ease-in-out" });
+      });
     }
-
-    function draw() {
-      if (!deck.length) deck = newDeck();
-      return deck.pop();
-    }
-
-    function addCard(hand, row, faceDown) {
-      var c = draw();
-      hand.push(c);
-      var node = cardNode(c, faceDown);
-      node.style.setProperty("--n", String(hand.length - 1));
-      row.appendChild(node);
-      paintTotals();
+    function deal1(cards, row, down) {
+      var c = deck.pop();
+      cards.push(c);
+      var node = cardNode(c.rank, c.suit, true);
+      glide(row, function () { row.appendChild(node); });
+      var a = shoe.getBoundingClientRect(), b = node.getBoundingClientRect();
+      if (node.animate) node.animate([{ transform: "translate(" + (a.left - b.left) + "px," + (a.top - b.top) + "px) rotate(24deg)" }, { transform: "none" }], { duration: 520, easing: "cubic-bezier(.25,.7,.25,1)" });
+      FX.card();
+      if (!down) later(function () { node.removeAttribute("data-down"); FX.noise(0.05, 0.07, 3600, 0, "bandpass"); paint(); }, 480);
       return node;
     }
 
-    function chip(text, kind) {
-      var c = h("span", "hg-hist hg-hist--" + kind, text);
-      history.insertBefore(c, history.firstChild);
-      while (history.children.length > 8) history.lastChild.remove();
+    /** First the chips move: the bank pays next to your bet, or takes it. Then the result. */
+    function showdown() {
+      phase = "dealer";
+      hands.forEach(function (hd) {
+        var kind = bjSettle(hd.cards, hd.bet, dealer, hands.length > 1).kind, a = dealerCards.getBoundingClientRect(), b = hd.spot.getBoundingClientRect();
+        var from = "translate(" + (a.left + a.width / 2 - b.left - b.width / 2) + "px," + (a.top + a.height / 2 - b.top) + "px)";
+        if (kind === "push" || !hd.spot.animate) return;
+        if (kind === "lose") { hd.spot.animate([{ transform: "none" }, { transform: from, opacity: 0 }], { duration: 620, easing: "cubic-bezier(.5,0,.6,1)", fill: "forwards" }); return; }
+        var pay = chipStack(hd.bet);
+        hd.spot.insertBefore(pay, hd.spot.firstChild);
+        pay.animate([{ transform: from }, { transform: "none" }], { duration: 620, easing: "cubic-bezier(.3,.6,.3,1)" });
+      });
+      later(FX.chip, 420);
+      later(finish, 760);
     }
-
-    /** kind: win | lose | push | blackjack. `back` is what returns to the balance. */
-    function finish(kind, text) {
+    function finish() {
       phase = "idle";
-      var back = 0;
-      var net = 0;
-      if (kind === "blackjack") back = Math.round(staked * 2.5);
-      else if (kind === "win") back = staked * 2;
-      else if (kind === "push") back = staked;
-      net = back - staked;
+      var back = 0, staked = 0, kinds = [];
+      hands.forEach(function (hd) {
+        var r = bjSettle(hd.cards, hd.bet, dealer, hands.length > 1);
+        back += r.back;
+        staked += hd.bet;
+        kinds.push(r.kind);
+        hd.node.setAttribute("data-kind", r.kind);
+        if (r.kind === "lose") tally.l++; else if (r.kind === "push") tally.p++; else tally.w++;
+      });
+      var net = back - staked, d = handTotal(dealer).total, p = handTotal(hands[0].cards).total;
       if (back > 0) api.give(back);
       if (net > 0) api.record(net);
-      if (kind === "lose") tally.l++;
-      else if (kind === "push") tally.p++;
-      else tally.w++;
-      paintTally();
-      msg.textContent = text;
-      msg.setAttribute("data-kind", kind);
-      chip((net > 0 ? "+" : "") + fmt(net), kind === "lose" ? "lose" : kind === "push" ? "push" : "win");
-      floatText(table, (net > 0 ? "+" : "") + fmt(net), net >= 0, undefined, undefined);
-      lock();
-      paintTotals();
+      var chip = h("span", "hg-hist", (net > 0 ? "+" : "") + fmt(net));
+      chip.setAttribute("data-kind", net > 0 ? "win" : net < 0 ? "lose" : "push");
+      addHistory(chip);
+      var text = hands.length > 1 ? (net > 0 ? "Samen winst!" : net < 0 ? "Samen verlies." : "Samen gelijk.")
+        : kinds[0] === "blackjack" ? "Blackjack!" : kinds[0] === "push" ? "Gelijkspel op " + p + "." : p > 21 ? "Over de 21." : isBlackjack(dealer) ? "De bank heeft blackjack."
+        : kinds[0] === "win" ? (d > 21 ? "De bank gaat over 21!" : "Jij wint met " + p + "!") : "De bank wint met " + d + ".";
+      say(text, net > 0 ? "win" : net < 0 ? "lose" : "push");
+      banner(table, net > 0 ? "win" : net < 0 ? "lose" : "push", (net > 0 ? "+" : "") + fmt(net), text);
+      if (net > 0) { FX.win(kinds[0] === "blackjack"); if (kinds[0] === "blackjack" || net >= staked * 2) FX.confetti(stage, 120); }
+      else if (net < 0) FX.lose();
+      paint();
     }
 
     function reveal() {
-      var hole = dealerCards.querySelector(".hg-card[data-down]");
-      if (hole) hole.removeAttribute("data-down");
-      paintTotals();
+      var hole = dealerCards.querySelector("[data-down]");
+      if (hole) { hole.removeAttribute("data-down"); FX.card(); }
+      paint();
     }
-
     function dealerPlay() {
       phase = "dealer";
-      lock();
-      reveal();
-      function turn() {
-        var p = handTotal(player).total;
-        var d = handTotal(dealer).total;
-        if (d < 17) {
-          addCard(dealer, dealerCards, false);
-          later(turn, 650);
-          return;
-        }
-        if (d > 21) finish("win", "De bank gaat over 21. Jij wint!");
-        else if (d > p) finish("lose", "De bank wint met " + d + ".");
-        else if (d < p) finish("win", "Jij wint met " + p + ".");
-        else finish("push", "Gelijkspel op " + p + ". Je inzet komt terug.");
-      }
-      later(turn, 700);
+      say("De bank speelt.");
+      later(reveal, 350);
+      // nothing to beat when every hand is already over 21
+      if (hands.every(function (hd) { return handTotal(hd.cards).total > 21; })) { later(showdown, 1100); return; }
+      (function turn(first) {
+        later(function () {
+          if (handTotal(dealer).total >= 17) { showdown(); return; }
+          deal1(dealer, dealerCards, false);
+          turn(false);
+        }, first ? 1300 : 1250);
+      })(true);
+    }
+    /** The next hand that still has to be played, or the bank. */
+    function advance() {
+      hands[active].done = true;
+      if (active + 1 < hands.length) {
+        active++;
+        phase = "player";
+        say("Je tweede hand.");
+        if (handTotal(hands[active].cards).total === 21) { phase = "dealer"; paint(); later(advance, 900); return; }
+        paint();
+      } else dealerPlay();
     }
 
     function deal() {
+      if (phase !== "idle") return;
       var b = bet.value();
-      if (!api.take(b)) {
-        msg.textContent = "Niet genoeg munten.";
-        return;
-      }
-      staked = b;
+      if (!api.take(b)) { say("Niet genoeg munten.", "lose"); return; }
       if (deck.length < 20) deck = newDeck();
-      player = [];
-      dealer = [];
-      dealerCards.textContent = "";
-      playerCards.textContent = "";
-      msg.textContent = "";
-      msg.removeAttribute("data-kind");
       phase = "deal";
-      lock();
-      addCard(player, playerCards, false);
+      var old = table.querySelector(".hg-banner"), gone = table.querySelectorAll(".hg-card"), wait = gone.length ? 340 : 0;
+      if (old) old.remove();
+      say("");
+      dealBtn.disabled = true;
+      // the old cards are swept to the side first
+      if (wait) gone.forEach(function (n, i) { n.animate([{ transform: "none" }, { transform: "translate(-46vw,-60px) rotate(-30deg)", opacity: 0 }], { duration: 320, delay: i * 14, easing: "ease-in", fill: "forwards" }); });
+      dealer = [];
+      hands = [{ cards: [], bet: b, row: h("div") }]; // so leaving right now still settles this bet
+      later(function () { dealRound(b); }, wait);
+    }
+    function dealRound(b) {
+      active = 0;
+      dealerCards.textContent = "";
+      playerRow.textContent = "";
+      hands = [newHand([], b)];
+      say("");
+      paint();
+      FX.chip();
+      var me = hands[0];
+      [function () { deal1(me.cards, me.row); }, function () { deal1(dealer, dealerCards); }, function () { deal1(me.cards, me.row); }, function () { deal1(dealer, dealerCards, true); }].forEach(function (fn, i) { later(fn, 150 + i * 480); });
       later(function () {
-        addCard(dealer, dealerCards, false);
-      }, 260);
-      later(function () {
-        addCard(player, playerCards, false);
-      }, 520);
-      later(function () {
-        addCard(dealer, dealerCards, true);
-        var pbj = isBlackjack(player);
-        var dbj = isBlackjack(dealer);
-        if (pbj || dbj) {
-          reveal();
-          if (pbj && dbj) finish("push", "Allebei blackjack. Je inzet komt terug.");
-          else if (pbj) finish("blackjack", "Blackjack! Dat betaalt 3 op 2.");
-          else finish("lose", "De bank heeft blackjack.");
-          return;
-        }
+        if (isBlackjack(me.cards) || isBlackjack(dealer)) { phase = "dealer"; reveal(); later(showdown, 1000); return; }
         phase = "player";
-        msg.textContent = "Kaart of blijven?";
-        lock();
-      }, 780);
+        say("Kaart of blijven?");
+        paint();
+      }, 150 + 3 * 480 + 700);
     }
 
     function hit() {
-      if (phase !== "player") return;
-      addCard(player, playerCards, false);
-      lock();
-      var t = handTotal(player).total;
-      if (t > 21) {
-        reveal();
-        finish("lose", "Over 21 met " + t + ". Verloren.");
-      } else if (t === 21) {
-        msg.textContent = "21!";
-        later(dealerPlay, 350);
-        phase = "dealer";
-        lock();
-      }
+      if (phase !== "player" || busy) return;
+      var hd = hands[active];
+      busy = true;
+      say("");
+      deal1(hd.cards, hd.row);
+      paint();
+      later(function () { // the card lies open before you choose again
+        busy = false;
+        if (handTotal(hd.cards).total >= 21) { phase = "dealer"; paint(); later(advance, 600); }
+        else say("Kaart of blijven?");
+      }, 620);
     }
-
     function stand() {
-      if (phase !== "player") return;
-      dealerPlay();
+      if (phase === "player" && !busy) advance();
     }
-
     function double() {
-      if (phase !== "player" || player.length !== 2 || !api.take(staked)) return;
-      staked *= 2;
-      msg.textContent = "Verdubbeld: één kaart.";
-      addCard(player, playerCards, false);
-      var t = handTotal(player).total;
-      if (t > 21) {
-        phase = "dealer";
-        lock();
-        later(function () {
-          reveal();
-          finish("lose", "Over 21 met " + t + ". Verloren.");
-        }, 450);
-      } else {
-        phase = "dealer";
-        lock();
-        later(dealerPlay, 450);
-      }
+      var hd = hands[active];
+      if (phase !== "player" || busy || dblBtn.disabled || !api.take(hd.bet)) return;
+      hd.bet *= 2;
+      paintSpot(hd);
+      FX.chip();
+      deal1(hd.cards, hd.row);
+      phase = "dealer";
+      paint();
+      later(advance, 1200);
+    }
+    function split() {
+      var hd = hands[0];
+      if (phase !== "player" || busy || splitBtn.disabled || !api.take(hd.bet)) return;
+      phase = "dealer";
+      var second = newHand([hd.cards.pop()], hd.bet);
+      hands.push(second);
+      glide(playerRow, function () { second.row.appendChild(hd.row.lastChild); });
+      FX.chip();
+      paint();
+      later(function () { deal1(hd.cards, hd.row); }, 420);
+      later(function () { deal1(second.cards, second.row); }, 950);
+      later(function () {
+        phase = "player";
+        say("Je eerste hand.");
+        paint();
+        if (handTotal(hd.cards).total === 21) { phase = "dealer"; advance(); }
+      }, 1650);
     }
 
     dealBtn.addEventListener("click", deal);
-    hitBtn.addEventListener("click", hit);
-    standBtn.addEventListener("click", stand);
-    dblBtn.addEventListener("click", double);
-    lock();
+    onKeys(stage, api, function (k, repeat) {
+      if (repeat) return k === " ";
+      if (k === " " || k === "enter") { if (phase === "idle") deal(); return true; }
+      if (phase !== "player") return false;
+      if (k === "k") hit(); else if (k === "b") stand(); else if (k === "v") double(); else if (k === "s") split(); else return false;
+      return true;
+    });
+    // Leaving in the middle of a hand counts as staying: the bank plays on by its rules and the result is paid.
+    api.onDispose(function () {
+      timers.forEach(clearTimeout);
+      if (phase === "idle") return;
+      while (hands[0].cards.length < 2) hands[0].cards.push(deck.pop());
+      hands.forEach(function (hd) { while (hd.cards.length < 2) hd.cards.push(deck.pop()); });
+      while (dealer.length < 2 || handTotal(dealer).total < 17) dealer.push(deck.pop());
+      var back = 0;
+      hands.forEach(function (hd) { back += bjSettle(hd.cards, hd.bet, dealer, hands.length > 1).back; });
+      phase = "idle";
+      if (back > 0) api.give(back);
+    });
+    say("Leg je inzet klaar en klik op Delen.");
+    paintBet();
+    paint();
   }
 
   /* ================================================================ */
@@ -1138,617 +1257,663 @@
 
   var WHEEL = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26];
   var REDS = [1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36];
+  var TAU = Math.PI * 2, SEG = TAU / 37;
 
   function colorOf(n) {
     return n === 0 ? "green" : REDS.indexOf(n) !== -1 ? "red" : "black";
   }
 
-  /* Outside bets: id, label, numbers they cover, payout including the stake. */
+  /* Outside bets: id, label, the numbers they cover. */
   function outsideBets() {
-    var list = [];
-    function range(a, b) {
-      var out = [];
-      for (var i = a; i <= b; i++) out.push(i);
-      return out;
-    }
-    var all = range(1, 36);
-    list.push({ id: "d1", label: "1e 12", nums: range(1, 12), pay: 3 });
-    list.push({ id: "d2", label: "2e 12", nums: range(13, 24), pay: 3 });
-    list.push({ id: "d3", label: "3e 12", nums: range(25, 36), pay: 3 });
-    list.push({ id: "lo", label: "1–18", nums: range(1, 18), pay: 2 });
-    list.push({ id: "even", label: "Even", nums: all.filter(function (n) { return n % 2 === 0; }), pay: 2 });
-    list.push({ id: "red", label: "Rood", nums: REDS.slice(), pay: 2 });
-    list.push({ id: "black", label: "Zwart", nums: all.filter(function (n) { return REDS.indexOf(n) === -1; }), pay: 2 });
-    list.push({ id: "odd", label: "Oneven", nums: all.filter(function (n) { return n % 2 === 1; }), pay: 2 });
-    list.push({ id: "hi", label: "19–36", nums: range(19, 36), pay: 2 });
-    list.push({ id: "c1", label: "2:1", nums: all.filter(function (n) { return n % 3 === 1; }), pay: 3 });
-    list.push({ id: "c2", label: "2:1", nums: all.filter(function (n) { return n % 3 === 2; }), pay: 3 });
-    list.push({ id: "c3", label: "2:1", nums: all.filter(function (n) { return n % 3 === 0; }), pay: 3 });
-    return list;
+    function pick(f) { var o = []; for (var i = 1; i <= 36; i++) if (f(i)) o.push(i); return o; }
+    return [
+      { id: "d1", label: "1e 12", nums: pick(function (n) { return n <= 12; }) },
+      { id: "d2", label: "2e 12", nums: pick(function (n) { return n > 12 && n <= 24; }) },
+      { id: "d3", label: "3e 12", nums: pick(function (n) { return n > 24; }) },
+      { id: "lo", label: "1–18", nums: pick(function (n) { return n <= 18; }) },
+      { id: "even", label: "Even", nums: pick(function (n) { return n % 2 === 0; }) },
+      { id: "red", label: "Rood", nums: REDS.slice() },
+      { id: "black", label: "Zwart", nums: pick(function (n) { return REDS.indexOf(n) === -1; }) },
+      { id: "odd", label: "Oneven", nums: pick(function (n) { return n % 2 === 1; }) },
+      { id: "hi", label: "19–36", nums: pick(function (n) { return n > 18; }) },
+      { id: "c1", label: "2:1", nums: pick(function (n) { return n % 3 === 1; }) },
+      { id: "c2", label: "2:1", nums: pick(function (n) { return n % 3 === 2; }) },
+      { id: "c3", label: "2:1", nums: pick(function (n) { return n % 3 === 0; }) },
+    ];
+  }
+  var OUT = outsideBets(), OUT_BY_ID = {};
+  OUT.forEach(function (o) { OUT_BY_ID[o.id] = o; });
+  /** The numbers of a bet: an outside bet by its id, or an inside bet "n17", "n17-20" (split), "n16-17-19-20" (corner). */
+  function betNumbers(id) {
+    return OUT_BY_ID[id] ? OUT_BY_ID[id].nums : id.slice(1).split("-").map(Number);
+  }
+  /** What the bets { id: amount } pay back when n falls, stake included: always 36 divided by the numbers covered. */
+  function roulettePay(bets, n) {
+    var sum = 0;
+    Object.keys(bets).forEach(function (id) {
+      var nums = betNumbers(id);
+      if (nums.indexOf(n) !== -1) sum += (bets[id] * 36) / nums.length;
+    });
+    return Math.floor(sum);
   }
 
-  function drawWheel(canvas, size, pal) {
-    var dpr = Math.max(2, Math.min(window.devicePixelRatio || 1, 3)); // always hi-res, it is drawn once
-    canvas.width = canvas.height = Math.round(size * dpr);
-    var c = canvas.getContext("2d");
-    c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    var cx = size / 2;
-    var R = size / 2;
-    var seg = (Math.PI * 2) / WHEEL.length;
+  /*
+   * The spin. Distances are in wheel radii, angles in radians (0 = up, clockwise). The wheel (rotor) always turns
+   * slowly; a spin gives it a push. The ball runs the other way in the track and loses speed until it cannot stay up,
+   * spirals down the slope (one of the eight studs may deflect it), crosses the number ring and drops between the
+   * frets. Those are real obstacles: it knocks against their tops and sides and hops on until one pocket holds it.
+   * BALL = its radius, FRET = height of the frets, LIP = height of the number ring above the pocket floor.
+   */
+  var RL = { TRACK: 0.905, STUD: 0.822, IN: 0.752, EDGE: 0.682, POCKET: 0.63, BALL: 0.034, FRET: 0.036, LIP: 0.052, G: 4.2, IDLE: 0.2, PUSH: 1.3, TAU: 4.6, HZ: 240 };
+  /** How far the rotor turned t seconds after a push. */
+  function rotorAt(t) {
+    var c = 1 / (1 / RL.TAU + 4);
+    return RL.IDLE * t + RL.PUSH * (RL.TAU * (1 - Math.exp(-t / RL.TAU)) - c * (1 - Math.exp(-t / c)));
+  }
+  function rotorSpeed(t) {
+    return RL.IDLE + RL.PUSH * (Math.exp(-t / RL.TAU) - Math.exp(-t * (1 / RL.TAU + 4)));
+  }
+  function wrap(a) { a %= TAU; return a > Math.PI ? a - TAU : a < -Math.PI ? a + TAU : a; }
 
-    // Wooden outer bowl.
-    var wood = c.createRadialGradient(cx, cx, R * 0.78, cx, cx, R);
-    wood.addColorStop(0, pal.woodDark);
-    wood.addColorStop(0.5, pal.woodLight);
-    wood.addColorStop(1, pal.woodDark);
-    c.fillStyle = wood;
-    c.beginPath();
-    c.arc(cx, cx, R, 0, Math.PI * 2);
-    c.fill();
-    // Gold rim.
-    c.strokeStyle = pal.gold;
-    c.lineWidth = 2.5;
-    c.beginPath();
-    c.arc(cx, cx, R * 0.86, 0, Math.PI * 2);
-    c.stroke();
+  /** One free spin from rotor angle r0. Returns the pocket index it stays in and the track of the ball (angle, radius, height) at RL.HZ. */
+  function rouletteSpin(r0) {
+    var dt = 1 / RL.HZ, R = Math.random, a = R() * TAU, w = -(8.4 + R() * 3.2), r = RL.TRACK, vr = 0, z = 0, vz = 0, fall = 2.7 + R() * 0.25, hold = r * fall * fall;
+    var out = { a: [], r: [], z: [], hits: [], pocket: -1 }, phase = 0, stud = -1, calmFor = 0, B = RL.BALL, half = SEG / 2;
+    for (var i = 0; i < 20 * RL.HZ; i++) {
+      var t = i * dt, turned = r0 + rotorAt(t), ws = rotorSpeed(t);
+      if (phase === 0) { // in the track
+        w += (0.95 + 0.055 * w * w) * dt;
+        if (r * w * w < hold) phase = 1;
+      } else if (phase === 1) { // too slow to stay up: a spiral down the slope
+        w += (0.16 * (w < 0 ? 1 : -1) - 0.8 * vr * w / r) * dt;
+        vr += (r * w * w - hold - vr * 5) * dt;
+        r += vr * dt;
+        if (r > RL.TRACK) { r = RL.TRACK; vr = 0; }
+        if (Math.abs(r - RL.STUD) < 0.03) {
+          var s = Math.round(a / (TAU / 8)), da = wrap(a - s * (TAU / 8));
+          if (Math.abs(da) * r < (s % 2 ? 0.05 : 0.026) && stud !== s) { // a stud: part of the speed goes sideways and up
+            stud = s;
+            vr = R() < 0.3 ? 0.06 + R() * 0.12 : -(0.06 + R() * 0.12);
+            w *= 0.75 + R() * 0.2;
+            vz = 0.2 + R() * 0.2;
+            out.hits.push([i, "stud", 1]);
+          }
+        }
+        vz -= RL.G * dt; z += vz * dt;
+        if (z <= 0) { z = 0; vz = vz < -0.2 ? -vz * 0.35 : 0; }
+        if (r <= RL.IN) { phase = 2; z += RL.LIP; vr = Math.max(vr, -0.05); a -= turned; w -= ws; } // from here on seen from the turning wheel
+      }
+      if (phase < 2) { a += w * dt; out.a.push(a); out.r.push(r); out.z.push(z); continue; }
 
-    // Pockets, numbered, angle 0 = straight up.
-    for (var i = 0; i < WHEEL.length; i++) {
-      var a0 = -Math.PI / 2 + (i - 0.5) * seg;
-      var a1 = a0 + seg;
-      var n = WHEEL[i];
-      var col = colorOf(n);
-      c.fillStyle = col === "green" ? pal.green : col === "red" ? pal.red : pal.black;
-      c.beginPath();
-      c.moveTo(cx, cx);
-      c.arc(cx, cx, R * 0.84, a0, a1);
-      c.closePath();
-      c.fill();
-      c.save();
-      c.translate(cx, cx);
-      c.rotate(a0 + seg / 2 + Math.PI / 2);
-      c.fillStyle = pal.white;
-      c.font = "700 " + Math.round(R * 0.075) + "px system-ui, sans-serif";
-      c.textAlign = "center";
-      c.textBaseline = "middle";
-      c.fillText(String(n), 0, -R * 0.76);
-      c.restore();
+      for (var q = 0, h4 = dt / 4; q < 4; q++) {
+        var deep = r < RL.EDGE, floor = deep ? 0 : RL.LIP, down = z <= floor + 0.001;
+        vz -= RL.G * h4;
+        if (!deep) { vr -= 0.12 * h4; if (down) w *= 1 - 0.25 * h4; }
+        else if (down) { // on the hollow pocket floor
+          w += (-wrap(a - Math.round(a / SEG) * SEG) * 60 - w * (Math.abs(wrap(a - Math.round(a / SEG) * SEG)) < 0.008 ? 4.5 : 1.7)) * h4;
+          vr += ((RL.POCKET - r) * 40 - vr * 6) * h4;
+        }
+        a += w * h4; r += vr * h4; z += vz * h4;
+        if (r < 0.578 + B) { r = 0.578 + B; vr = Math.abs(vr) * 0.4; }                                    // the cone in the middle
+        if (deep && r > RL.EDGE - B * 0.6 && z < RL.LIP) { if (vr > 0) vr *= -0.4; vr -= 4 * h4; } // it slides off the step at the edge of the numbers
+        if (r > RL.IN) { r = RL.IN; vr = -Math.abs(vr) * 0.4; }
+        floor = r < RL.EDGE ? 0 : RL.LIP;
+        if (z < floor) {
+          if (floor && z < floor - 0.012) z = floor;
+          z = floor;
+          if (vz < -0.25) { if (vz < -0.45) out.hits.push([i, "floor", Math.min(1, -vz)]); vz *= -0.38; } else vz = 0;
+        }
+        if (r < RL.EDGE) { // the two frets beside the ball: a round ball against their top edge or side
+          var off = wrap(a - Math.round(a / SEG) * SEG), dir = off < 0 ? -1 : 1, gap = (half - Math.abs(off)) * r, up = z + B - RL.FRET;
+          var dist = up > 0 ? Math.sqrt(gap * gap + up * up) : gap;
+          if (dist < B) {
+            var nx = up > 0 ? -dir * gap / (dist || 1) : -dir, nz = up > 0 ? up / (dist || 1) : 0, vs = w * r, vn = vs * nx + vz * nz;
+            a += nx * (B - dist) / r; z += nz * (B - dist);
+            if (vn < 0) {
+              var e = 0.7 + R() * 0.22;
+              vs -= (1 + e) * vn * nx; vz -= (1 + e) * vn * nz;
+              w = vs * 0.94 / r;
+              vz = Math.min(vz, 0.95);
+              vr += (R() - 0.5) * 0.25 * Math.min(1, -vn);
+              if (vn < -0.12) out.hits.push([i, "fret", Math.min(1, -vn / 1.6)]);
+            }
+          }
+        }
+      }
+      var rest = wrap(a - Math.round(a / SEG) * SEG);
+      calmFor = r < RL.EDGE && z < 0.0005 && Math.abs(rest) < 0.0012 && Math.abs(w) < 0.02 && Math.abs(r - RL.POCKET) < 0.002 ? calmFor + dt : 0;
+      // in the picture the number ring is the ground until the ball drops off its edge
+      var k = Math.max(0, Math.min(1, (r - 0.645) / 0.045));
+      out.a.push(a + turned); out.r.push(r); out.z.push(Math.max(0, z - RL.LIP * k * k * (3 - 2 * k)));
+      if (calmFor > 0.1) break;
     }
-    // Pocket depth: dark inner edge and a light outer edge, so each pocket reads as a dish.
-    var depth = c.createRadialGradient(cx, cx, R * 0.56, cx, cx, R * 0.84);
-    depth.addColorStop(0, "rgba(0,0,0,.45)");
-    depth.addColorStop(0.35, "rgba(0,0,0,0)");
-    depth.addColorStop(0.9, "rgba(255,255,255,.14)");
-    depth.addColorStop(1, "rgba(0,0,0,.3)");
-    c.fillStyle = depth;
-    c.beginPath();
-    c.arc(cx, cx, R * 0.84, 0, Math.PI * 2);
-    c.fill();
-    // Pocket separators (frets), golden and crisp.
-    c.strokeStyle = pal.goldLight;
-    c.globalAlpha = 0.95;
-    c.lineWidth = 1.8;
-    for (var j = 0; j < WHEEL.length; j++) {
-      var a = -Math.PI / 2 + (j - 0.5) * seg;
-      c.beginPath();
-      c.moveTo(cx + Math.cos(a) * R * 0.56, cx + Math.sin(a) * R * 0.56);
-      c.lineTo(cx + Math.cos(a) * R * 0.84, cx + Math.sin(a) * R * 0.84);
-      c.stroke();
+    out.pocket = ((Math.round(a / SEG) % 37) + 37) % 37;
+    out.z[out.z.length - 1] = 0;
+    return out;
+  }
+  /** A real spin that ends on number n: free spins are tried until one does (about 37 on average, a few milliseconds each batch). */
+  function rouletteTo(n, r0) {
+    var want = WHEEL.indexOf(n), s;
+    for (var i = 0; i < 6000; i++) {
+      s = rouletteSpin(r0);
+      if (s.pocket === want) return s;
     }
-    // Pocket floor ring and cone.
-    c.globalAlpha = 1;
-    c.fillStyle = "rgba(0,0,0,.28)";
-    c.beginPath();
-    c.arc(cx, cx, R * 0.68, 0, Math.PI * 2);
-    c.arc(cx, cx, R * 0.56, 0, Math.PI * 2, true);
-    c.fill();
-    var cone = c.createRadialGradient(cx - R * 0.12, cx - R * 0.14, R * 0.04, cx, cx, R * 0.56);
-    cone.addColorStop(0, pal.woodLight);
-    cone.addColorStop(0.55, pal.wood);
-    cone.addColorStop(1, pal.woodDark);
-    c.fillStyle = cone;
-    c.beginPath();
-    c.arc(cx, cx, R * 0.56, 0, Math.PI * 2);
-    c.fill();
-    // Gold turret.
-    for (var k = 0; k < 4; k++) {
-      c.save();
-      c.translate(cx, cx);
-      c.rotate((k * Math.PI) / 2);
-      var arm = c.createLinearGradient(0, 0, 0, -R * 0.36);
-      arm.addColorStop(0, pal.goldLight);
-      arm.addColorStop(1, pal.goldDark);
-      c.fillStyle = arm;
-      c.beginPath();
-      c.moveTo(-R * 0.025, 0);
-      c.lineTo(R * 0.025, 0);
-      c.lineTo(R * 0.012, -R * 0.36);
-      c.lineTo(-R * 0.012, -R * 0.36);
-      c.closePath();
-      c.fill();
-      c.beginPath();
-      c.arc(0, -R * 0.36, R * 0.03, 0, Math.PI * 2);
-      c.fill();
-      c.restore();
-    }
-    var knob = c.createRadialGradient(cx - 4, cx - 5, 1, cx, cx, R * 0.09);
-    knob.addColorStop(0, pal.goldLight);
-    knob.addColorStop(1, pal.goldDark);
-    c.fillStyle = knob;
-    c.beginPath();
-    c.arc(cx, cx, R * 0.09, 0, Math.PI * 2);
-    c.fill();
-    // Gloss: a soft light sweep over the upper left of the whole wheel.
-    var gloss = c.createLinearGradient(cx - R * 0.7, cx - R * 0.9, cx + R * 0.3, cx + R * 0.2);
-    gloss.addColorStop(0, "rgba(255,255,255,.22)");
-    gloss.addColorStop(0.5, "rgba(255,255,255,0)");
-    c.fillStyle = gloss;
-    c.beginPath();
-    c.arc(cx, cx, R * 0.86, 0, Math.PI * 2);
-    c.fill();
+    // shortcut: 6000 misses in a row never happen (chance 1e-71); turning the whole track still gives the right number
+    var d = (want - s.pocket) * SEG;
+    s.a = s.a.map(function (a) { return a + d; });
+    s.pocket = want;
+    return s;
   }
 
-  var CHIPS = [1, 5, 25, 100, 500];
+  /** Bowl (does not turn) and rotor (turns), drawn once per size on their own canvases. */
+  function drawWheel(size) {
+    var R = size / 2, i;
+    function sheet() { var c = document.createElement("canvas"); c.width = c.height = size; var x = c.getContext("2d"); x.translate(R, R); return x; }
+    function ring(x, r, fill) { x.fillStyle = fill; x.beginPath(); x.arc(0, 0, R * r, 0, TAU); x.fill(); }
+    function line(x, r, w, col) { x.strokeStyle = col; x.lineWidth = Math.max(0.6, R * w); x.beginPath(); x.arc(0, 0, R * r, 0, TAU); x.stroke(); }
+    function rad(x, r0, r1, stops) { var g = x.createRadialGradient(0, 0, R * r0, 0, 0, R * r1); stops.forEach(function (s) { g.addColorStop(s[0], s[1]); }); return g; }
+    /** Polished metal: light and dark take turns around the circle. */
+    function metal(x, gold) {
+      var g = x.createConicGradient(0.6, 0, 0), c = gold ? ["#fff3c4", "#b9822a", "#ffe49a", "#8d5c17"] : ["#ffffff", "#8b93a3", "#eef1f6", "#666d7c"];
+      for (var k = 0; k <= 12; k++) g.addColorStop(k / 12, c[k % 4]);
+      return g;
+    }
+    /** Veneer: wedges of wood, each a little lighter or darker. */
+    function wood(x, r0, r1, n, a, b) {
+      for (var k = 0; k < n; k++) {
+        x.fillStyle = k % 2 ? a : b;
+        x.beginPath(); x.arc(0, 0, R * r1, k * TAU / n, (k + 1) * TAU / n + 0.004); x.arc(0, 0, R * r0, (k + 1) * TAU / n + 0.004, k * TAU / n, true); x.closePath(); x.fill();
+      }
+      x.save(); x.beginPath(); x.arc(0, 0, R * r1, 0, TAU); x.arc(0, 0, R * r0, 0, TAU, true); x.clip(); x.lineWidth = Math.max(0.5, R * 0.0025);
+      for (k = 0; k < 260; k++) { var q = k * 2.399, rr = r0 + (r1 - r0) * ((k * 37 % 101) / 101); x.strokeStyle = k % 3 ? "rgba(40,14,4,.2)" : "rgba(255,206,150,.16)"; x.beginPath(); x.arc(0, 0, R * rr, q, q + 0.25 + (k % 5) * 0.09); x.stroke(); }
+      x.restore();
+    }
+
+    var b = sheet();
+    wood(b, 0.9, 0.995, 16, "#7a3a1c", "#6b3017");
+    ring(b, 0.995, rad(b, 0.9, 0.995, [[0, "rgba(0,0,0,.5)"], [0.3, "rgba(255,190,130,.2)"], [0.6, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,.6)"]]));
+    ring(b, 0.95, metal(b, true)); line(b, 0.95, 0.004, "rgba(60,30,5,.7)");
+    ring(b, 0.938, rad(b, 0.868, 0.938, [[0, "#8d4d28"], [0.35, "#5b2a13"], [0.75, "#2a1108"], [1, "#0e0502"]])); // track
+    line(b, 0.888, 0.005, "rgba(255,205,150,.25)");
+    wood(b, 0.76, 0.868, 24, "#9a5429", "#8a4822");
+    ring(b, 0.868, rad(b, 0.76, 0.868, [[0, "rgba(0,0,0,.62)"], [0.45, "rgba(0,0,0,.12)"], [0.85, "rgba(255,210,160,.2)"], [1, "rgba(255,225,180,.42)"]]));
+    for (i = 0; i < 8; i++) { // studs: little pyramids, lit from above left
+      b.save(); b.rotate(i * TAU / 8); b.translate(0, -R * RL.STUD); if (i % 2) b.rotate(Math.PI / 2);
+      b.shadowColor = "rgba(0,0,0,.65)"; b.shadowBlur = R * 0.02; b.shadowOffsetX = b.shadowOffsetY = R * 0.008;
+      b.fillStyle = "#c9d0dc"; b.beginPath(); b.moveTo(0, -R * 0.044); b.lineTo(R * 0.016, 0); b.lineTo(0, R * 0.044); b.lineTo(-R * 0.016, 0); b.closePath(); b.fill();
+      b.shadowColor = "transparent";
+      [["#ffffff", -1, -1], ["#9aa3b4", 1, -1], ["#dfe4ec", -1, 1], ["#6d7586", 1, 1]].forEach(function (f) { b.fillStyle = f[0]; b.beginPath(); b.moveTo(0, 0); b.lineTo(f[1] * R * 0.016, 0); b.lineTo(0, f[2] * R * 0.044); b.closePath(); b.fill(); });
+      b.restore();
+    }
+    ring(b, 0.776, "#0c0603");
+
+    var w = sheet();
+    ring(w, 0.766, metal(w, true));
+    WHEEL.forEach(function (n, k) {
+      var a0 = -Math.PI / 2 + (k - 0.5) * SEG, c = colorOf(n), col = c === "green" ? ["#17a765", "#0b6b3e", "#07472a"] : c === "red" ? ["#e0293f", "#a5142a", "#6b0b1a"] : ["#2c2f3a", "#14161d", "#07080b"];
+      function cell(r0, r1, fill) { w.fillStyle = fill; w.beginPath(); w.arc(0, 0, R * r1, a0, a0 + SEG + 0.002); w.arc(0, 0, R * r0, a0 + SEG + 0.002, a0, true); w.closePath(); w.fill(); }
+      cell(RL.EDGE, 0.754, rad(w, RL.EDGE, 0.754, [[0, col[1]], [0.5, col[0]], [1, col[0]]]));
+      cell(0.578, RL.EDGE, rad(w, 0.578, RL.EDGE, [[0, col[1]], [0.55, col[1]], [0.86, col[2]], [1, "#050304"]])); // the pocket lies deeper
+      w.save(); w.rotate(k * SEG);
+      var sh = w.createLinearGradient(-R * 0.055, 0, R * 0.055, 0); // the frets throw shade on both sides
+      sh.addColorStop(0, "rgba(0,0,0,.6)"); sh.addColorStop(0.3, "rgba(0,0,0,0)"); sh.addColorStop(0.75, "rgba(255,255,255,.07)"); sh.addColorStop(1, "rgba(0,0,0,.35)");
+      w.fillStyle = sh; w.beginPath(); w.arc(0, 0, R * RL.EDGE, -Math.PI / 2 - SEG / 2, -Math.PI / 2 + SEG / 2); w.arc(0, 0, R * 0.578, -Math.PI / 2 + SEG / 2, -Math.PI / 2 - SEG / 2, true); w.closePath(); w.fill();
+      w.fillStyle = "#fff"; w.font = "800 " + Math.round(R * 0.06) + "px Georgia, 'Times New Roman', serif"; w.textAlign = "center"; w.textBaseline = "middle";
+      w.fillText(String(n), 0, -R * 0.717);
+      w.restore();
+    });
+    for (i = 0; i < 37; i++) { // frets between the pockets, a thin line between the numbers
+      w.save(); w.rotate((i - 0.5) * SEG);
+      w.fillStyle = "rgba(240,205,120,.75)"; w.fillRect(-R * 0.002, -R * 0.754, R * 0.004, R * 0.072);
+      w.fillStyle = "#4e5563"; w.fillRect(-R * 0.0065, -R * RL.EDGE, R * 0.013, R * 0.104);
+      w.fillStyle = "#f4f6fa"; w.fillRect(-R * 0.0045, -R * RL.EDGE, R * 0.006, R * 0.104);
+      w.restore();
+    }
+    line(w, RL.EDGE, 0.009, "#7a5317"); line(w, RL.EDGE + 0.002, 0.005, "#ffe49a");
+    ring(w, 0.584, metal(w, true)); line(w, 0.584, 0.004, "rgba(0,0,0,.5)");
+    wood(w, 0.02, 0.566, 37, "#a55d2f", "#8c4a22");
+    ring(w, 0.566, rad(w, 0.08, 0.566, [[0, "rgba(255,226,180,.35)"], [0.45, "rgba(255,200,140,.08)"], [0.8, "rgba(0,0,0,.18)"], [1, "rgba(0,0,0,.62)"]]));
+    line(w, 0.4, 0.006, "rgba(255,221,150,.5)"); line(w, 0.392, 0.004, "rgba(50,18,4,.5)");
+    w.shadowColor = "rgba(0,0,0,.5)"; w.shadowBlur = R * 0.03;
+    ring(w, 0.17, metal(w, true));
+    for (i = 0; i < 4; i++) { // the turret with its four arms
+      w.save(); w.rotate(i * Math.PI / 2);
+      var arm = w.createLinearGradient(-R * 0.022, 0, R * 0.022, 0); arm.addColorStop(0, "#8d5c17"); arm.addColorStop(0.35, "#fff3c4"); arm.addColorStop(1, "#a06d1e");
+      w.fillStyle = arm; w.beginPath(); w.moveTo(-R * 0.026, 0); w.lineTo(-R * 0.012, -R * 0.29); w.lineTo(R * 0.012, -R * 0.29); w.lineTo(R * 0.026, 0); w.closePath(); w.fill();
+      var tip = w.createRadialGradient(-R * 0.012, -R * 0.315, 1, 0, -R * 0.3, R * 0.038); tip.addColorStop(0, "#fffbe6"); tip.addColorStop(0.5, "#e2b04a"); tip.addColorStop(1, "#7c4f10");
+      w.fillStyle = tip; w.beginPath(); w.arc(0, -R * 0.3, R * 0.036, 0, TAU); w.fill();
+      w.restore();
+    }
+    var knob = w.createRadialGradient(-R * 0.035, -R * 0.045, 1, 0, 0, R * 0.12);
+    knob.addColorStop(0, "#fffdf0"); knob.addColorStop(0.4, "#f0c766"); knob.addColorStop(0.8, "#a8741f"); knob.addColorStop(1, "#6b430c");
+    ring(w, 0.115, knob);
+    w.shadowColor = "transparent"; line(w, 0.075, 0.004, "rgba(90,55,10,.5)");
+    return { bowl: b.canvas, rotor: w.canvas };
+  }
 
   function roulette(stage, side, api) {
-    var bets = {}; // betId -> amount
-    var chip = 5;
-    var spinning = false;
-    var lastBets = null;
+    var bets = {}, order = [], chip = 5, spinning = false, lastBets = null, pending = -1;
+    stage.classList.add("hg-scene", "hg-scene--felt", "hg-scene--rl");
 
-    var scene = h("div", "hg-rl-scene");
-    var plane = h("div", "hg-rl-plane");
-    var wheelSpin = h("div", "hg-rl-spin");
-    var canvas = h("canvas", "hg-rl-wheel");
-    wheelSpin.appendChild(canvas);
-    plane.appendChild(wheelSpin);
-    var ballArm = h("div", "hg-rl-arm");
-    var ball = h("span", "hg-rl-ball");
-    ballArm.appendChild(ball);
-    plane.appendChild(ballArm);
-    scene.appendChild(h("div", "hg-rl-shadow"));
-    scene.appendChild(plane);
-    var result = h("div", "hg-rl-result");
-    scene.appendChild(result);
+    var top = h("div", "hg-rl-top"), wheelBox = h("div", "hg-rl-wheel"), canvas = h("canvas");
+    canvas.setAttribute("role", "img");
+    canvas.setAttribute("aria-label", "Roulettewiel");
+    wheelBox.appendChild(canvas);
+    wheelBox.title = "Klik tijdens het draaien om door te spoelen";
+    var info = h("div", "hg-rl-info"), result = h("div", "hg-rl-result", "?"), rTxt = h("div", "hg-rl-rtxt", "Leg je fiches"), hist = h("div", "hg-rl-hist"), netEl = h("div", "hg-rl-net");
+    info.appendChild(result); info.appendChild(rTxt); info.appendChild(netEl); info.appendChild(hist);
+    top.appendChild(wheelBox); top.appendChild(info);
+    stage.appendChild(top);
 
-    var WHEEL_PX = 300;
-    drawWheel(canvas, WHEEL_PX, palette(stage));
-
-    var table = h("div", "hg-rl-table");
-    var cells = {};
-    var zero = btn("hg-rl-cell hg-rl-zero", "0");
-    zero.setAttribute("data-c", "green");
-    zero.setAttribute("data-bet", "n0");
-    table.appendChild(zero);
-    cells.n0 = zero;
-    // Three rows (top = 3,6,…), twelve columns.
-    for (var row = 0; row < 3; row++) {
-      for (var col = 0; col < 12; col++) {
-        var num = col * 3 + (3 - row);
-        var cell = btn("hg-rl-cell", String(num));
-        cell.setAttribute("data-c", colorOf(num));
-        cell.setAttribute("data-bet", "n" + num);
-        cell.style.gridRow = String(row + 1);
-        cell.style.gridColumn = String(col + 2);
-        table.appendChild(cell);
-        cells["n" + num] = cell;
-      }
+    /* ---- the table ---- */
+    var table = h("div", "hg-rl-table"), cells = {};
+    function cellFor(id, label, row, col, color, cls) {
+      var c = btn("hg-rl-cell" + (cls || ""), label);
+      c.setAttribute("data-bet", id);
+      if (color) c.setAttribute("data-c", color);
+      c.style.gridRow = String(row);
+      c.style.gridColumn = String(col);
+      table.appendChild(c);
+      cells[id] = c;
     }
-    var OUT = outsideBets();
-    var BY_ID = {};
-    OUT.forEach(function (o) {
-      BY_ID[o.id] = o;
-      var cell = btn("hg-rl-cell hg-rl-out", o.label);
-      cell.setAttribute("data-bet", o.id);
-      if (o.id === "red") cell.setAttribute("data-c", "red");
-      if (o.id === "black") cell.setAttribute("data-c", "black");
-      var place = {
-        d1: [4, "2 / 6"], d2: [4, "6 / 10"], d3: [4, "10 / 14"],
-        lo: [5, "2 / 4"], even: [5, "4 / 6"], red: [5, "6 / 8"], black: [5, "8 / 10"], odd: [5, "10 / 12"], hi: [5, "12 / 14"],
-        c1: [3, "14"], c2: [2, "14"], c3: [1, "14"],
-      }[o.id];
-      cell.style.gridRow = String(place[0]);
-      cell.style.gridColumn = place[1];
-      table.appendChild(cell);
-      cells[o.id] = cell;
-    });
-    table.addEventListener("click", function (e) {
-      var cell = e.target.closest && e.target.closest("[data-bet]");
-      if (!cell || spinning) return;
-      var id = cell.getAttribute("data-bet");
-      if (total() + chip > api.coins()) {
-        note.textContent = "Niet genoeg munten voor nog een fiche.";
-        return;
-      }
-      bets[id] = (bets[id] || 0) + chip;
-      paintBets();
-    });
-    table.addEventListener("contextmenu", function (e) {
-      var cell = e.target.closest && e.target.closest("[data-bet]");
-      if (!cell || spinning) return;
-      e.preventDefault();
-      delete bets[cell.getAttribute("data-bet")];
-      paintBets();
-    });
-
-    stage.appendChild(scene);
+    cellFor("n0", "0", "1 / 4", 1, "green");
+    for (var row = 0; row < 3; row++) for (var col = 0; col < 12; col++) cellFor("n" + (col * 3 + 3 - row), col * 3 + 3 - row, row + 1, col + 2, colorOf(col * 3 + 3 - row));
+    var PLACE = { d1: [4, "2 / 6"], d2: [4, "6 / 10"], d3: [4, "10 / 14"], lo: [5, "2 / 4"], even: [5, "4 / 6"], red: [5, "6 / 8"], black: [5, "8 / 10"], odd: [5, "10 / 12"], hi: [5, "12 / 14"], c1: [3, 14], c2: [2, 14], c3: [1, 14] };
+    OUT.forEach(function (o) { cellFor(o.id, o.label, PLACE[o.id][0], PLACE[o.id][1], o.id === "red" || o.id === "black" ? o.id : "", " hg-rl-out"); });
+    var layer = h("div", "hg-rl-chips");
+    table.appendChild(layer);
     stage.appendChild(table);
 
-    // Controls
-    var chipField = h("div", "hg-field");
+    /** The bet under the pointer: in the middle of a number that number, near a line the split, near a corner four numbers. */
+    function betAt(e) {
+      var c = e.target.closest && e.target.closest("[data-bet]");
+      if (!c) return null;
+      var id = c.getAttribute("data-bet"), n = id.charAt(0) === "n" ? Number(id.slice(1)) : 0;
+      if (!n || !e.clientX) return id;
+      var b = c.getBoundingClientRect(), fx = (e.clientX - b.left) / b.width, fy = (e.clientY - b.top) / b.height;
+      var dx = fx < 0.2 ? -3 : fx > 0.8 ? 3 : 0, dy = fy < 0.2 ? 1 : fy > 0.8 ? -1 : 0; // one column is 3 numbers, one row up is 1
+      if (dy === 1 && n % 3 === 0) dy = 0;
+      if (dy === -1 && n % 3 === 1) dy = 0;
+      if (n + dx > 36) dx = 0;
+      if (n + dx < 1) return dy || dx === 0 ? "n" + (dy ? [n, n + dy].sort(function (p, q) { return p - q; }).join("-") : n) : "n0-" + n;
+      var set = [n];
+      if (dx) set.push(n + dx);
+      if (dy) set.push(n + dy);
+      if (dx && dy) set.push(n + dx + dy);
+      return "n" + set.sort(function (p, q) { return p - q; }).join("-");
+    }
+    function light(id) {
+      var nums = id ? betNumbers(id) : [];
+      for (var n = 0; n <= 36; n++) cells["n" + n].toggleAttribute("data-hot", nums.indexOf(n) !== -1);
+    }
+    table.addEventListener("pointermove", function (e) { if (!spinning) light(betAt(e)); });
+    table.addEventListener("pointerleave", function () { light(null); });
+    table.addEventListener("click", function (e) {
+      var id = betAt(e);
+      if (!id || spinning) return;
+      if (total() + chip > api.coins()) { say("Niet genoeg munten voor nog een fiche."); return; }
+      clearWins();
+      bets[id] = (bets[id] || 0) + chip;
+      order.push([id, chip]);
+      FX.chip();
+      paintBets(id);
+    });
+    table.addEventListener("contextmenu", function (e) {
+      var id = betAt(e);
+      e.preventDefault();
+      if (!id || spinning || !bets[id]) return;
+      delete bets[id];
+      order = order.filter(function (o) { return o[0] !== id; });
+      paintBets();
+    });
+
+    /* ---- controls ---- */
+    side.appendChild(FX.button());
+    var chipField = h("div", "hg-field"), chipRow = h("div", "hg-chips");
     chipField.appendChild(h("span", "hg-label", "Fiche"));
-    var chipRow = h("div", "hg-chips");
     var chipButtons = CHIPS.map(function (v) {
-      var b = btn("hg-chip", v >= 1000 ? v / 1000 + "k" : String(v));
+      var b = btn("hg-chip", v);
       b.setAttribute("data-v", String(v));
       b.setAttribute("data-on", v === chip ? "1" : "0");
+      b.setAttribute("aria-label", "Fiche van " + v);
       b.addEventListener("click", function () {
         chip = v;
-        chipButtons.forEach(function (x) {
-          x.setAttribute("data-on", x === b ? "1" : "0");
-        });
+        FX.chip();
+        chipButtons.forEach(function (x) { x.setAttribute("data-on", x === b ? "1" : "0"); });
       });
       chipRow.appendChild(b);
       return b;
     });
     chipField.appendChild(chipRow);
     side.appendChild(chipField);
-
-    var stats = h("div", "hg-stats");
-    var sBet = statLine("Totale inzet");
+    var stats = h("div", "hg-stats"), sBet = statLine("Totale inzet");
     stats.appendChild(sBet.node);
     side.appendChild(stats);
-
-    var row2 = h("div", "hg-row");
-    var clear = btn("hg-ghost", "Wissen");
-    var again = btn("hg-ghost", "Herhaal");
-    row2.appendChild(clear);
-    row2.appendChild(again);
+    var row2 = h("div", "hg-row"), undo = btn("hg-ghost", "Ongedaan"), clear = btn("hg-ghost", "Wissen"), again = btn("hg-ghost", "Herhaal"), twice = btn("hg-ghost", "Verdubbel");
+    [undo, clear, again, twice].forEach(function (b) { row2.appendChild(b); });
     side.appendChild(row2);
     var spin = btn("hg-main", "Draai");
     side.appendChild(spin);
-    side.appendChild(h("span", "hg-label", "Laatste nummers"));
-    var history = h("div", "hg-history");
-    side.appendChild(history);
-    var note = h("div", "hg-note", "Klik op de tafel om fiches te leggen, rechtsklik om ze weg te halen.");
+    var note = h("div", "hg-note", "Klik op een nummer of vak. Op een lijn leg je een split (17 op 1), op een kruispunt vier nummers (8 op 1). Rechtsklik neemt fiches weg.");
     side.appendChild(note);
+    function say(t) { rTxt.textContent = t; }
 
-    function total() {
-      var t = 0;
-      for (var k in bets) t += bets[k];
-      return t;
-    }
+    function sum(b) { var t = 0; for (var k in b) t += b[k]; return t; }
+    function total() { return sum(bets); }
+    function clearWins() { Object.keys(cells).forEach(function (id) { cells[id].removeAttribute("data-win"); }); }
 
-    function paintBets() {
-      Object.keys(cells).forEach(function (id) {
-        var cell = cells[id];
-        var old = cell.querySelector(".hg-rl-stack");
-        if (old) old.remove();
-        if (bets[id]) {
-          var s = h("span", "hg-rl-stack", bets[id] >= 1000 ? (bets[id] / 1000).toFixed(1) + "k" : bets[id]);
-          cell.appendChild(s);
-        }
+    /** Chips lie in the middle of what they cover. */
+    function paintBets(fresh) {
+      layer.textContent = "";
+      var box = table.getBoundingClientRect();
+      Object.keys(bets).forEach(function (id) {
+        var list = OUT_BY_ID[id] ? [cells[id]] : betNumbers(id).filter(function (n, i, all) { return n || all.length === 1; }).map(function (n) { return cells["n" + n]; }), x = 0, y = 0;
+        list.forEach(function (c) { var b = c.getBoundingClientRect(); x += (b.left + b.width / 2 - box.left) / list.length; y += (b.top + b.height / 2 - box.top) / list.length; });
+        if (/^n0-/.test(id)) x = cells[id.replace("0-", "")].getBoundingClientRect().left - box.left; // on the line next to zero
+        var c = h("span", "hg-rl-bet", bets[id] >= 1000 ? Math.round(bets[id] / 100) / 10 + "k" : bets[id]), top2 = CHIPS[0];
+        CHIPS.forEach(function (v) { if (bets[id] >= v) top2 = v; });
+        c.setAttribute("data-v", String(top2));
+        c.style.left = x + "px";
+        c.style.top = y + "px";
+        if (id === fresh) c.setAttribute("data-new", "1");
+        layer.appendChild(c);
       });
-      sBet.set(fmt(total()));
-      spin.disabled = spinning || !total();
-      clear.disabled = spinning || !total();
+      var t = total();
+      sBet.set(fmt(t));
+      spin.disabled = spinning || !t;
+      undo.disabled = clear.disabled = spinning || !t;
+      twice.disabled = spinning || !t || t * 2 > api.coins();
       again.disabled = spinning || !lastBets;
     }
-
-    clear.addEventListener("click", function () {
-      bets = {};
+    undo.addEventListener("click", function () {
+      var o = order.pop();
+      if (!o) return;
+      bets[o[0]] -= o[1];
+      if (!(bets[o[0]] > 0)) delete bets[o[0]];
+      paintBets();
+    });
+    clear.addEventListener("click", function () { bets = {}; order = []; paintBets(); });
+    twice.addEventListener("click", function () {
+      if (total() * 2 > api.coins()) return;
+      Object.keys(bets).forEach(function (id) { order.push([id, bets[id]]); bets[id] *= 2; });
+      FX.chip();
       paintBets();
     });
     again.addEventListener("click", function () {
-      if (!lastBets) return;
-      var t = 0;
-      for (var k in lastBets) t += lastBets[k];
-      if (t > api.coins()) {
-        note.textContent = "Niet genoeg munten om dat te herhalen.";
-        return;
-      }
+      if (sum(lastBets) > api.coins()) { say("Niet genoeg munten om dat te herhalen."); return; }
+      clearWins();
       bets = Object.assign({}, lastBets);
+      order = Object.keys(bets).map(function (id) { return [id, bets[id]]; });
+      FX.chip();
       paintBets();
     });
 
-    var wheelAngle = 0;
-    var ballAngle = 0;
-    var frame = 0;
-    var pending = -1; // the number a running spin will land on
-    api.onDispose(function () {
-      if (frame) cancelAnimationFrame(frame);
-      if (spinning && pending >= 0) {
-        var back = payoutFor(pending);
-        if (back) api.give(back);
+    /* ---- the wheel ---- */
+    var ctx = canvas.getContext("2d"), art = null, size = 0, dpr = 1, frame = 0, base = Math.random() * TAU, t = 60, run = null, lastNow = 0, speed = 1, nextHit = 0, restAt = 0; // t = seconds since the last push
+    base -= rotorAt(t);
+    function resize() {
+      var s = Math.floor(Math.min(wheelBox.clientWidth, wheelBox.clientHeight));
+      if (s > 40 && s !== size) {
+        size = s;
+        dpr = fit(canvas, s, s);
+        art = drawWheel(canvas.width);
       }
-    });
+      paintBets();
+      if (art) paintWheel();
+    }
+    var ro = typeof ResizeObserver === "function" ? new ResizeObserver(resize) : null;
+    if (ro) { ro.observe(wheelBox); ro.observe(table); }
 
-    function payoutFor(n) {
-      var payout = 0;
-      Object.keys(lastBets).forEach(function (id) {
-        var amount = lastBets[id];
-        if (id.charAt(0) === "n") {
-          if (Number(id.slice(1)) === n) payout += amount * 36;
-        } else if (BY_ID[id] && BY_ID[id].nums.indexOf(n) !== -1) {
-          payout += amount * BY_ID[id].pay;
+    function paintWheel() {
+      var S = canvas.width, R = S / 2, turned = base + rotorAt(t);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, S, S);
+      ctx.drawImage(art.bowl, 0, 0);
+      ctx.translate(R, R);
+      ctx.save(); ctx.rotate(turned); ctx.drawImage(art.rotor, -R, -R);
+      if (restAt && !spinning) { // the winning pocket glows
+        ctx.rotate(run.pocket * SEG);
+        ctx.strokeStyle = "#ffe48a"; ctx.lineWidth = R * 0.016; ctx.globalAlpha = 0.65 + 0.35 * Math.sin(t * 5);
+        ctx.beginPath(); ctx.arc(0, 0, R * 0.752, -Math.PI / 2 - SEG / 2, -Math.PI / 2 + SEG / 2); ctx.arc(0, 0, R * 0.576, -Math.PI / 2 + SEG / 2, -Math.PI / 2 - SEG / 2, true); ctx.closePath(); ctx.stroke();
+      }
+      ctx.restore();
+      if (run) {
+        var i = Math.min(run.a.length - 1, t * RL.HZ), j = Math.floor(i), q = i - j, j2 = Math.min(run.a.length - 1, j + 1);
+        var last = j >= run.a.length - 1, a = last ? turned + run.pocket * SEG : run.a[j] + (run.a[j2] - run.a[j]) * q, r = run.r[j] + (run.r[j2] - run.r[j]) * q, z = last ? 0 : run.z[j] + (run.z[j2] - run.z[j]) * q;
+        var x = Math.sin(a) * r * R, y = -Math.cos(a) * r * R, br = R * RL.BALL * (1 + z * 2.2), lift = z * R * 1.1;
+        if (!last && !calm()) { // at speed the eye sees a streak behind the ball
+          var back = Math.max(0, j - 9), arc = a - run.a[back];
+          if (Math.abs(arc) > 0.12) for (var m = 1; m < 9; m++) {
+            ctx.globalAlpha = 0.17 * (1 - m / 9) * Math.min(1, Math.abs(arc) * 3); ctx.fillStyle = "#fff";
+            ctx.beginPath(); ctx.arc(Math.sin(a - arc * m / 9) * r * R, -Math.cos(a - arc * m / 9) * r * R, br * (1 - m * 0.05), 0, TAU); ctx.fill();
+          }
+          ctx.globalAlpha = 1;
         }
-      });
-      return payout;
+        var soft = ctx.createRadialGradient(0, 0, br * 0.3, 0, 0, br * 1.35);
+        soft.addColorStop(0, "rgba(0,0,0,.6)"); soft.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.save(); ctx.translate(x + R * 0.012 + lift * 0.6, y + R * 0.015 + lift * 0.8); ctx.fillStyle = soft; ctx.beginPath(); ctx.arc(0, 0, br * 1.35, 0, TAU); ctx.fill(); ctx.restore();
+        y -= lift * 0.35;
+        var g = ctx.createRadialGradient(x - br * 0.35, y - br * 0.4, br * 0.1, x, y, br);
+        g.addColorStop(0, "#fff"); g.addColorStop(0.45, "#f6f4ee"); g.addColorStop(0.8, "#cfcbc2"); g.addColorStop(1, "#8b8791");
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, br, 0, TAU); ctx.fill();
+      }
+      // light from the upper left stays put while the wheel turns
+      var gl = ctx.createLinearGradient(-R * 0.7, -R * 0.8, R * 0.5, R * 0.6);
+      gl.addColorStop(0, "rgba(255,255,255,.2)"); gl.addColorStop(0.45, "rgba(255,255,255,0)"); gl.addColorStop(1, "rgba(0,0,0,.2)");
+      ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, 0, R * 0.93, 0, TAU); ctx.fill();
+    }
+    function loop(now) {
+      frame = 0;
+      if (!stage.isConnected) return;
+      var dt = Math.min(0.05, (now - (lastNow || now)) / 1000) * (spinning ? speed : 1);
+      lastNow = now;
+      t += dt;
+      if (spinning) {
+        while (nextHit < run.hits.length && run.hits[nextHit][0] <= t * RL.HZ) {
+          var hit = run.hits[nextHit++], loud = hit[2];
+          if (hit[1] === "stud") FX.tone(1900, 0.07, "triangle", 0.09, 1300);
+          else if (hit[1] === "fret") { FX.tone(1500 + Math.random() * 600, 0.04, "triangle", 0.03 + 0.07 * loud, 1000); FX.noise(0.025, 0.09 * loud, 4000); }
+          else FX.tone(420, 0.05, "sine", 0.05 * loud, 240);
+        }
+        if (t * RL.HZ >= run.a.length - 1) settle();
+      }
+      if (art) paintWheel();
+      frame = requestAnimationFrame(loop);
     }
 
-    function pocketAngle(n) {
-      return (WHEEL.indexOf(n) * 360) / WHEEL.length;
-    }
-
-    function setTransforms(ballRadius) {
-      wheelSpin.style.transform = "rotate(" + wheelAngle.toFixed(2) + "deg)";
-      ballArm.style.transform = "rotate(" + ballAngle.toFixed(2) + "deg)";
-      ball.style.transform = "translate3d(-50%, " + (-ballRadius).toFixed(1) + "px, 0) rotate(" + (-ballAngle).toFixed(1) + "deg)";
-    }
-
-    function easeOut(t) {
-      return 1 - Math.pow(1 - t, 3);
-    }
-
-    spin.addEventListener("click", function () {
+    spin.addEventListener("click", go);
+    function go() {
       var stake = total();
       if (spinning || !stake) return;
-      if (!api.take(stake)) {
-        note.textContent = "Niet genoeg munten.";
-        return;
-      }
-      spinning = true;
+      if (!api.take(stake)) { say("Niet genoeg munten."); return; }
       lastBets = Object.assign({}, bets);
-      paintBets();
+      pending = WHEEL[rand(37)];
+      base = (base + rotorAt(t)) % TAU; // carry on from where the wheel is now
+      t = 0;
+      run = rouletteTo(pending, base);
+      nextHit = 0;
+      restAt = 0;
+      spinning = true;
+      speed = 1; // also with system animations off: the rolling ball is the game
       table.setAttribute("data-locked", "1");
-      result.removeAttribute("data-on");
-      Object.keys(cells).forEach(function (id) {
-        cells[id].removeAttribute("data-win");
-      });
+      result.removeAttribute("data-c");
+      result.textContent = "?";
+      say("De bal rolt…");
+      light(null);
+      clearWins();
+      netEl.textContent = "";
+      FX.noise(6, 0.06, 900, 0, "bandpass"); // the ball in the track
+      paintBets();
+    }
+    wheelBox.addEventListener("click", function () { if (spinning) speed = 5; });
 
-      var win = WHEEL[rand(WHEEL.length)];
-      pending = win;
-      var dur = 5200;
-      var w0 = wheelAngle;
-      var w1 = w0 + 360 * 2 + rand(360);
-      // The ball is tracked relative to the wheel: it runs against it, then
-      // drops into the winning pocket and rides along until both stop.
-      var rel0 = ballAngle - w0;
-      var rel1 = rel0 - 360 * 3;
-      rel1 -= (((rel1 - pocketAngle(win)) % 360) + 360) % 360;
-      var R_RIM = WHEEL_PX * 0.43;
-      var R_POCKET = WHEEL_PX * 0.33;
-      var t0 = performance.now();
-
-      function tick(now) {
-        frame = 0;
-        if (!scene.isConnected) return;
-        var t = Math.min(1, (now - t0) / dur);
-        wheelAngle = w0 + (w1 - w0) * easeOut(t);
-        ballAngle = wheelAngle + rel0 + (rel1 - rel0) * easeOut(Math.min(1, t / 0.85));
-        var drop = t < 0.55 ? 0 : easeOut((t - 0.55) / 0.45);
-        var bounce = t > 0.55 && t < 0.85 ? Math.abs(Math.sin((t - 0.55) * 34)) * (1 - (t - 0.55) / 0.3) * 9 : 0;
-        setTransforms(R_RIM - (R_RIM - R_POCKET) * drop + bounce);
-        if (t < 1) {
-          frame = requestAnimationFrame(tick);
-          return;
-        }
-        wheelAngle %= 360;
-        ballAngle %= 360;
-        settle(win, stake);
-      }
-      frame = requestAnimationFrame(tick);
-    });
-
-    function settle(n, stake) {
-      var payout = payoutFor(n);
+    function settle() {
+      var n = pending, stake = sum(lastBets), payout = roulettePay(lastBets, n), net = payout - stake, c = colorOf(n);
       pending = -1;
-      if (payout) api.give(payout);
-      api.record(payout - stake);
-      result.textContent = String(n);
-      result.setAttribute("data-c", colorOf(n));
-      result.setAttribute("data-on", "1");
-      if (cells["n" + n]) cells["n" + n].setAttribute("data-win", "1");
-      OUT.forEach(function (o) {
-        if (o.nums.indexOf(n) !== -1) cells[o.id].setAttribute("data-win", "1");
-      });
-      var pill = h("span", "hg-hist hg-rl-pill", String(n));
-      pill.setAttribute("data-c", colorOf(n));
-      history.insertBefore(pill, history.firstChild);
-      while (history.children.length > 10) history.lastChild.remove();
-      var net = payout - stake;
-      note.textContent = payout
-        ? n + " " + (colorOf(n) === "red" ? "rood" : colorOf(n) === "black" ? "zwart" : "groen") + ": " + fmt(payout) + " munten terug" + (net > 0 ? ", " + fmt(net) + " winst." : net < 0 ? ", " + fmt(-net) + " verlies." : ".")
-        : n + ": helaas, geen winst deze keer.";
-      floatText(scene, (net >= 0 ? "+" : "") + fmt(net), net >= 0);
       spinning = false;
+      restAt = t;
+      if (payout) api.give(payout);
+      api.record(net);
+      result.textContent = String(n);
+      result.setAttribute("data-c", c);
+      say((c === "red" ? "Rood" : c === "black" ? "Zwart" : "Groen") + (n ? (n % 2 ? ", oneven" : ", even") : ""));
+      cells["n" + n].setAttribute("data-win", "1");
+      OUT.forEach(function (o) { if (o.nums.indexOf(n) !== -1) cells[o.id].setAttribute("data-win", "1"); });
+      var pill = h("span", "hg-rl-pill", n);
+      pill.setAttribute("data-c", c);
+      hist.insertBefore(pill, hist.firstChild);
+      while (hist.children.length > 12) hist.lastChild.remove();
+      netEl.textContent = (net > 0 ? "+" : "") + fmt(net); // beside the wheel, so the ball stays in view
+      netEl.setAttribute("data-kind", net > 0 ? "win" : net < 0 ? "lose" : "push");
+      if (net > 0) { FX.win(payout >= stake * 8); if (payout >= stake * 5) FX.confetti(stage, 130); }
+      else FX.lose();
       bets = {};
+      order = [];
       table.removeAttribute("data-locked");
       paintBets();
     }
-
-    setTransforms(WHEEL_PX * 0.43);
-    paintBets();
+    onKeys(stage, api, function (k, repeat) {
+      if (k !== " ") return false;
+      if (!repeat) { if (spinning) speed = 5; else if (total()) go(); else if (lastBets && !again.disabled) again.click(); }
+      return true;
+    });
+    // Leaving while the ball rolls: the number was already drawn, so it is paid.
+    api.onDispose(function () {
+      if (ro) ro.disconnect();
+      cancelAnimationFrame(frame);
+      if (spinning && pending >= 0) { var back = roulettePay(lastBets, pending); if (back) api.give(back); }
+      spinning = false;
+    });
+    resize();
+    frame = requestAnimationFrame(loop);
   }
 
   window.sscHubGames = { mines: mines, plinko: plinko, roulette: roulette, blackjack: blackjack };
-  // Maths and physics of Plinko without any DOM, for the harness.
-  window.sscHubGames.plinkoTest = plinkoTest;
-  window.sscHubGames.plinkoPay = PLINKO_PAY;
+  // The rules and physics without any DOM, for tests/casino.js.
+  window.sscHubGames.casinoTest = { plinko: plinkoTest, plinkoPay: PLINKO_PAY, roulettePay: roulettePay, rouletteTo: rouletteTo, rotorAt: rotorAt, WHEEL: WHEEL, RL: RL, bjSettle: bjSettle, handTotal: handTotal, newDeck: newDeck, mineMultiplier: mineMultiplier };
 
-  /*
-   * No colour literals here: everything is a --hb-* token that hub.js maps
-   * onto the Smartschool theme (--ssc-base00, --ssc-text, --ssc-accent, ...),
-   * with the browser's own Canvas / CanvasText / Highlight when no theme is on.
-   */
   window.sscHubGamesCss = [
+    /* the two panels: the board takes all the height there is, the controls stay beside it */
+    ".hub-shell:has(> .hub-stage .hg-layout) { height: 100%; min-height: 620px; padding-bottom: 24px; } .hub-shell:has(.hg-layout) .hub-sub { min-height: 0; }",
+    ".hg-layout { flex: 1; min-height: 0; align-items: stretch; }",
+    ".hub .hg-stage { min-height: 0; overflow: hidden; } .hub .hg-side { overflow-y: auto; padding: 18px; gap: 14px; }",
+    ".hub .hg-scene { padding: 16px; display: flex; flex-direction: column; color: #fff; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .08); }",
+    ".hub .hg-scene--mines { background: radial-gradient(90% 80% at 50% 0%, #2c4c6e, #15263d 60%, #0d1828); }",
+    ".hub .hg-scene--plinko { padding: 0; background: linear-gradient(180deg, #1c1f56, #2b1d5c 55%, #45205c); }",
+    ".hub .hg-scene--felt { background: radial-gradient(75% 85% at 50% 38%, #1b8156, #0e5a3b 58%, #07371f); }",
+    ".hub .hg-scene--felt::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .5; background: repeating-linear-gradient(45deg, rgb(255 255 255 / .022) 0 2px, transparent 2px 4px), repeating-linear-gradient(-45deg, rgb(0 0 0 / .05) 0 2px, transparent 2px 4px); }",
+    ".hg-scene > * { position: relative; }",
+    "@media (max-width: 860px) { .hub-shell:has(> .hub-stage .hg-layout) { height: auto; } .hub .hg-stage { min-height: min(560px, 78vh); } }",
+
     /* shared controls */
-    ".hg-field { display: flex; flex-direction: column; gap: 6px; }",
-    ".hg-label { font-size: 10.5px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }",
-    ".hg-bet { display: flex; align-items: center; gap: 6px; padding: 5px 5px 5px 10px; border-radius: 14px;",
-    "  background: var(--hb-field); box-shadow: inset 0 1px 2px rgb(0 0 0 / .18), 0 0 0 1px var(--line); }",
-    ".hg-coin { width: 16px; height: 16px; border-radius: 50%; flex: none;",
-    "  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--hb-gold) 35%, white), var(--hb-gold) 45%, color-mix(in srgb, var(--hb-gold) 55%, black));",
-    "  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--hb-gold) 50%, black) inset; }",
-    ".hg-bet-input { flex: 1; min-width: 0; width: 60px; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 15px; font-weight: 800;",
-    "  font-variant-numeric: tabular-nums; outline: none; -moz-appearance: textfield; }",
+    ".hg-field { display: flex; flex-direction: column; gap: 8px; }",
+    ".hg-label { font-size: 13px; font-weight: 700; color: var(--muted); }",
+    ".hg-bet { display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 12px; border-radius: 12px; background: var(--hb-field); box-shadow: inset 0 0 0 1px var(--line); }",
+    ".hg-bet:focus-within { box-shadow: inset 0 0 0 2px var(--hb-acc); }",
+    ".hg-coin { width: 20px; height: 20px; border-radius: 50%; flex: none; background: radial-gradient(circle at 35% 30%, #fff3b8, #f2b92f 50%, #a86f0c); box-shadow: inset 0 0 0 1.5px #a86f0c; }",
+    ".hg-bet-input { flex: 1; min-width: 0; width: 60px; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums; outline: none; appearance: textfield; -moz-appearance: textfield; }",
     ".hg-bet-input::-webkit-inner-spin-button, .hg-bet-input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }",
-    ".hg-mini, .hg-ghost, .hg-seg-btn, .hg-chip { font: inherit; cursor: pointer; color: var(--ink); border: 0; transition: transform .12s ease, background .15s ease, opacity .15s; }",
-    ".hg-mini { padding: 6px 10px; border-radius: 10px; font-size: 12px; font-weight: 800; background: var(--hb-fill2); }",
-    ".hg-mini:hover:not(:disabled), .hg-ghost:hover:not(:disabled) { background: color-mix(in srgb, var(--hb-ink) 22%, transparent); }",
-    "button:disabled { opacity: .45; cursor: default; }",
-    ".hg-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: var(--hb-field); }",
-    ".hg-seg-btn { padding: 8px 6px; border-radius: 10px; font-size: 12.5px; font-weight: 700; background: transparent; }",
-    ".hg-seg-btn[data-on='1'] { background: var(--hb-acc); color: var(--hb-on-acc); box-shadow: 0 4px 12px rgb(0 0 0 / .22); }",
+    ".hg-mini, .hg-ghost, .hg-seg-btn, .hg-chip, .hg-snd { font: inherit; cursor: pointer; color: var(--ink); border: 0; }",
+    ".hg-quick { display: flex; gap: 6px; } .hg-quick .hg-mini { flex: 1; }",
+    ".hub .hg-mini { padding: 8px 4px; border-radius: 9px; font-size: 13px; font-weight: 700; background: var(--hb-fill); box-shadow: inset 0 0 0 1px var(--line); }",
+    ".hub .hg-mini[data-on='1'] { background: var(--hb-acc); color: var(--hb-on-acc); }",
+    ".hub .hg-mini:hover:not(:disabled):not([data-on='1']), .hub .hg-ghost:hover:not(:disabled) { background: var(--hb-fill2); }",
+    ".hg-side button:disabled { opacity: .45; cursor: default; }",
+    ".hg-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: var(--hb-field); }",
+    ".hg-seg-btn { padding: 9px 6px; border-radius: 9px; font-size: 14px; font-weight: 700; background: transparent; }",
+    ".hg-seg-btn[data-on='1'] { background: var(--hb-acc); color: var(--hb-on-acc); }",
     ".hg-range { width: 100%; accent-color: var(--hb-acc); }",
-    ".hg-stats { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 14px; background: var(--hb-fill);",
-    "  box-shadow: inset 0 0 0 1px var(--line); }",
-    ".hg-stat { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; color: var(--muted); }",
-    ".hg-stat b { color: var(--ink); font-variant-numeric: tabular-nums; }",
-    ".hg-main { font: inherit; font-size: 15px; font-weight: 800; letter-spacing: .01em; color: var(--hb-on-acc); cursor: pointer; border: 0;",
-    "  padding: 13px 16px; border-radius: 16px; background: linear-gradient(180deg, color-mix(in srgb, var(--hb-acc) 78%, white), var(--hb-acc));",
-    "  box-shadow: 0 10px 24px -8px var(--hb-acc), inset 0 1px 0 rgb(255 255 255 / .5), inset 0 -3px 0 rgb(0 0 0 / .14);",
-    "  transition: transform .12s ease, box-shadow .2s ease, filter .2s; }",
-    ".hg-main:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.06); }",
-    ".hg-main:active:not(:disabled) { transform: translateY(1px) scale(.99); }",
-    ".hg-main[data-cash='1'] { color: black; background: linear-gradient(180deg, color-mix(in srgb, var(--hb-gold) 60%, white), var(--hb-gold));",
-    "  box-shadow: 0 10px 24px -8px var(--hb-gold), inset 0 1px 0 rgb(255 255 255 / .6); }",
-    ".hg-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }",
-    ".hg-row--3 { grid-template-columns: repeat(3, 1fr); }",
-    ".hg-ghost { padding: 9px 10px; border-radius: 12px; font-size: 12.5px; font-weight: 700; background: var(--hb-fill2); }",
-    ".hg-note { font-size: 12px; line-height: 1.45; color: var(--muted); min-height: 34px; }",
-    ".hg-history { display: flex; flex-wrap: wrap; gap: 5px; min-height: 24px; }",
-    ".hg-hist { --c: color-mix(in srgb, var(--hb-red) calc(var(--t, .5) * 100%), var(--hb-gold));",
-    "  display: inline-grid; place-items: center; min-width: 30px; height: 22px; padding: 0 6px; border-radius: 8px; font-size: 11px; font-weight: 800;",
-    "  color: black; background: var(--c); animation: hg-pop .3s cubic-bezier(.3,1.6,.5,1); }",
-    ".hg-hist--win { --c: var(--hb-green); } .hg-hist--lose { --c: var(--hb-red); color: white; }",
-    ".hg-hist--push { --c: color-mix(in srgb, var(--hb-ink) 30%, transparent); color: var(--ink); }",
-    ".hg-float { position: absolute; left: 50%; top: 42%; z-index: 9; pointer-events: none; font-size: 22px; font-weight: 900; color: var(--hb-green);",
-    "  text-shadow: 0 2px 10px rgb(0 0 0 / .45); transform: translate(-50%, 0); animation: hg-float 1.2s ease-out forwards; }",
-    ".hg-float[data-good='0'] { color: var(--hb-red); }",
-    "@keyframes hg-float { from { opacity: 0; transform: translate(-50%, 10px) scale(.8); } 15% { opacity: 1; transform: translate(-50%, 0) scale(1.08); }",
-    "  to { opacity: 0; transform: translate(-50%, -46px) scale(1); } }",
-    "@keyframes hg-pop { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }",
+    ".hg-stats { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 12px; background: var(--hb-fill); }",
+    ".hg-stat { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; color: var(--muted); } .hg-stat b { color: var(--ink); font-variant-numeric: tabular-nums; }",
+    ".hub .hg-main { font: inherit; font-size: 17px; font-weight: 800; color: var(--hb-on-acc); cursor: pointer; border: 0; padding: 15px 16px; border-radius: 13px; background: var(--hb-acc); box-shadow: 0 4px 0 color-mix(in srgb, var(--hb-acc) 62%, black); transition: transform .08s, box-shadow .08s, background .15s; flex: none; touch-action: manipulation; }",
+    ".hub .hg-main:hover:not(:disabled) { background: color-mix(in srgb, var(--hb-acc) 88%, white); }",
+    ".hub .hg-main:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 color-mix(in srgb, var(--hb-acc) 62%, black); }",
+    ".hub .hg-main[data-cash='1'] { color: #3a2500; background: #ffc83d; box-shadow: 0 4px 0 #b57d0d; } .hub .hg-main[data-cash='1']:hover:not(:disabled) { background: #ffd76b; }",
+    ".hg-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }",
+    ".hub .hg-ghost { padding: 11px 10px; border-radius: 11px; font-size: 14px; font-weight: 700; background: var(--hb-fill); box-shadow: inset 0 0 0 1px var(--line); }",
+    ".hg-note { font-size: 13px; line-height: 1.5; color: var(--muted); }",
+    ".hub .hg-snd { position: absolute; right: 14px; top: 12px; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--hb-fill); } .hg-snd[aria-pressed='false'] { color: var(--muted); }",
+    ".hg-history { display: flex; flex-wrap: wrap; gap: 6px; min-height: 28px; }",
+    ".hg-hist { --c: var(--hb-fill2); display: inline-grid; place-items: center; min-width: 38px; height: 28px; padding: 0 8px; border-radius: 8px; font-size: 13px; font-weight: 800; color: #2b0c12; background: var(--c); animation: hg-pop .25s ease-out; font-variant-numeric: tabular-nums; }",
+    ".hg-hist[data-kind='win'] { --c: #35c983; color: #042514; } .hg-hist[data-kind='lose'] { --c: #e5484d; color: #fff; } .hg-hist[data-kind='push'] { color: var(--ink); }",
+    "@keyframes hg-pop { from { transform: scale(.5); opacity: 0; } }",
+    ".hg-confetti { position: absolute; inset: 0; z-index: 8; pointer-events: none; }",
+    ".hub .hg-banner { position: absolute; left: 50%; top: 42%; z-index: 9; translate: -50% -50%; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 190px; padding: 16px 30px 18px; border-radius: 18px; pointer-events: none; color: #fff; background: rgb(8 14 24 / .95); box-shadow: 0 0 0 2px var(--k, #9aa4b8), 0 24px 50px rgb(0 0 0 / .45); animation: hg-banner .34s cubic-bezier(.2, 1.3, .4, 1); transition: opacity .3s, transform .3s; }",
+    ".hg-banner b { font-size: 38px; font-weight: 900; line-height: 1.1; color: var(--k, #fff); font-variant-numeric: tabular-nums; } .hg-banner span { font-size: 15px; font-weight: 600; text-align: center; }",
+    ".hg-banner[data-kind='win'] { --k: #ffd35c; } .hg-banner[data-kind='lose'] { --k: #ff7b86; } .hub .hg-banner[data-out] { opacity: 0; transform: translateY(-14px); }",
+    "@keyframes hg-banner { from { transform: scale(.6); opacity: 0; } }",
+
+    /* chips */
+    ".hg-disc, .hg-chip, .hg-rl-bet { --chip: #7c879b; } .hub [data-v='5'] { --chip: #d8283f; } .hub [data-v='25'] { --chip: #16965c; } .hub [data-v='100'] { --chip: #23262f; } .hub [data-v='500'] { --chip: #7a3fd1; }",
+    ".hg-stack { position: relative; display: inline-block; width: 38px; height: calc(24px + var(--n, 1) * 5px); }",
+    ".hg-disc { position: absolute; left: 0; bottom: calc(var(--k) * 5px); width: 38px; height: 23px; border-radius: 50%; background: radial-gradient(closest-side, var(--chip) 58%, #fff 60% 66%, transparent 67%), repeating-conic-gradient(from 10deg, #fff 0 20deg, var(--chip) 20deg 60deg); box-shadow: 0 4px 0 color-mix(in srgb, var(--chip) 60%, black), 0 7px 8px rgb(0 0 0 / .35); }",
+    ".hg-chips { display: flex; justify-content: space-between; padding: 4px 0 2px; }",
+    ".hub .hg-chip { width: 47px; height: 47px; border-radius: 50%; font-size: 14px; font-weight: 900; color: #fff; background: radial-gradient(closest-side, var(--chip) 62%, #fff 64% 69%, transparent 70%), repeating-conic-gradient(from 8deg, #fff 0 16deg, var(--chip) 16deg 60deg); box-shadow: 0 3px 0 color-mix(in srgb, var(--chip) 55%, black), 0 6px 10px rgb(0 0 0 / .3); transition: transform .15s, box-shadow .15s; }",
+    ".hub .hg-chip:hover { transform: translateY(-2px); } .hub .hg-chip[data-on='1'] { transform: translateY(-5px); box-shadow: 0 0 0 3px #ffd35c, 0 9px 12px rgb(0 0 0 / .35); }",
+
+    /* playing cards */
+    ".hg-card { position: relative; flex: none; width: var(--cw); height: calc(var(--cw) * 1.4); perspective: 800px; }",
+    ".hg-card-in { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform .38s cubic-bezier(.3, .8, .3, 1); } .hg-card[data-down] .hg-card-in { transform: rotateY(180deg); }",
+    ".hg-card-face, .hg-card-back { position: absolute; inset: 0; border-radius: calc(var(--cw) * .085); backface-visibility: hidden; -webkit-backface-visibility: hidden; box-shadow: 0 3px 8px rgb(0 0 0 / .35), inset 0 0 0 1px rgb(0 0 0 / .14); }",
+    ".hg-card-face { background: #fffdf8; } .hg-card-face svg { display: block; width: 100%; height: 100%; font-family: Georgia, 'Times New Roman', serif; font-weight: 700; }",
+    ".hg-card-back { transform: rotateY(180deg); border: calc(var(--cw) * .06) solid #fffdf8; background: radial-gradient(circle at 50% 50%, #ffd35c 0 9%, #1d2f6f 10% 17%, #ffd35c 18% 20%, transparent 21%), repeating-linear-gradient(45deg, rgb(255 255 255 / .16) 0 2px, transparent 2px 9px), repeating-linear-gradient(-45deg, rgb(255 255 255 / .16) 0 2px, transparent 2px 9px), #26408f; }",
 
     /* Mines */
-    ".hg-mn-board { --hg-gem: color-mix(in srgb, var(--hb-green) 55%, var(--hb-blue)); --hg-gem-l: color-mix(in srgb, var(--hg-gem) 55%, white);",
-    "  --hg-gem-ll: color-mix(in srgb, var(--hg-gem) 22%, white); --hg-gem-d: color-mix(in srgb, var(--hg-gem) 55%, black);",
-    "  position: relative; display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; width: min(100%, 470px); margin: 0 auto;",
-    "  padding: 14px; border-radius: 22px; perspective: 900px; background: var(--hb-field); box-shadow: inset 0 2px 8px rgb(0 0 0 / .22); }",
+    ".hg-mn-ladder { display: flex; justify-content: center; gap: 8px; min-height: 38px; margin-bottom: 14px; }",
+    ".hg-mn-step { display: grid; place-items: center; min-width: 74px; padding: 0 10px; height: 38px; border-radius: 10px; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; color: rgb(255 255 255 / .72); background: rgb(255 255 255 / .08); }",
+    ".hg-mn-step[data-s='next'] { color: #fff; box-shadow: inset 0 0 0 2px #5df2c6; } .hg-mn-step[data-s='now'] { color: #06281e; background: #5df2c6; } .hg-mn-step[data-s='done'] { color: #5df2c6; }",
+    ".hg-mn-fit { flex: 1; min-height: 0; display: grid; place-items: center; container-type: size; }",
+    ".hg-mn-board { position: relative; display: grid; grid-template-columns: repeat(5, 1fr); gap: 2.2cqmin; width: min(100cqw, 100cqh); aspect-ratio: 1; padding: 1cqmin; }",
     ".hg-mn-board[data-shake='1'] { animation: hg-shake .42s ease; }",
-    "@keyframes hg-shake { 20% { transform: translate(-6px, 2px); } 40% { transform: translate(5px, -3px); } 60% { transform: translate(-4px, 1px); } 80% { transform: translate(3px, 0); } }",
-    ".hg-mn-tile { position: relative; aspect-ratio: 1; padding: 0; border: 0; background: none; cursor: pointer; transform-style: preserve-3d; }",
-    ".hg-mn-board:not([data-live]) .hg-mn-tile:not([data-state]) { cursor: default; }",
-    ".hg-mn-inner { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform .5s cubic-bezier(.3,1.4,.5,1); }",
-    ".hg-mn-board[data-live] .hg-mn-tile:not([data-state]):hover .hg-mn-inner { transform: translateZ(14px) rotateX(8deg); }",
-    ".hg-mn-tile[data-state] .hg-mn-inner { transform: rotateY(180deg); }",
-    ".hg-mn-tile[data-dim] .hg-mn-inner { transition-delay: var(--d); }",
-    ".hg-mn-front, .hg-mn-back { position: absolute; inset: 0; border-radius: 14px; backface-visibility: hidden; -webkit-backface-visibility: hidden; }",
-    ".hg-mn-front { background: linear-gradient(160deg, color-mix(in srgb, var(--hb-ink) 26%, var(--hb-bg)), color-mix(in srgb, var(--hb-ink) 12%, var(--hb-bg)));",
-    "  box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), inset 0 -5px 0 rgb(0 0 0 / .18), 0 6px 14px rgb(0 0 0 / .22); }",
-    ".hg-mn-board[data-live] .hg-mn-front { background: linear-gradient(160deg, color-mix(in srgb, var(--hb-acc) 34%, var(--hb-bg)), color-mix(in srgb, var(--hb-acc) 16%, var(--hb-bg))); }",
-    ".hg-mn-back { display: grid; place-items: center; transform: rotateY(180deg); background: linear-gradient(160deg, color-mix(in srgb, var(--hb-bg) 86%, black), color-mix(in srgb, var(--hb-bg) 70%, black));",
-    "  box-shadow: inset 0 0 0 1px var(--line), inset 0 4px 10px rgb(0 0 0 / .3); }",
-    ".hg-mn-back svg { width: 64%; height: 64%; filter: drop-shadow(0 4px 8px rgb(0 0 0 / .4)); }",
-    ".hg-mn-tile[data-state='gem']:not([data-dim]) .hg-mn-back { box-shadow: inset 0 0 0 2px var(--hg-gem), 0 0 22px color-mix(in srgb, var(--hg-gem) 45%, transparent); }",
-    ".hg-mn-tile[data-state='gem']:not([data-dim]) svg { animation: hg-gem .5s .2s cubic-bezier(.3,1.7,.5,1) both; }",
-    "@keyframes hg-gem { from { transform: scale(.3) rotate(-20deg); } to { transform: scale(1) rotate(0); } }",
-    "/* a mine always sits on a red tile: a black bomb on a dark board was invisible */",
-    ".hg-mn-tile[data-state='bomb']:not([data-boom]) .hg-mn-back { background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--hb-red) 78%, white), color-mix(in srgb, var(--hb-red) 88%, black)); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--hb-red) 55%, white), 0 0 18px color-mix(in srgb, var(--hb-red) 45%, transparent); }",
-    ".hg-mn-tile[data-boom] .hg-mn-back { background: radial-gradient(circle, var(--hb-orange), color-mix(in srgb, var(--hb-red) 70%, black) 70%); box-shadow: 0 0 34px color-mix(in srgb, var(--hb-red) 70%, transparent); }",
-    ".hg-mn-tile[data-boom]::after { content: ''; position: absolute; inset: -10%; border-radius: 50%; border: 3px solid var(--hb-orange);",
-    "  animation: hg-ring .6s ease-out forwards; pointer-events: none; }",
-    "@keyframes hg-ring { from { transform: scale(.4); opacity: 1; } to { transform: scale(1.9); opacity: 0; } }",
-    ".hg-mn-tile[data-dim] .hg-mn-back { opacity: .5; }",
+    "@keyframes hg-shake { 20% { transform: translate(-9px, 3px); } 40% { transform: translate(8px, -4px); } 60% { transform: translate(-6px, 2px); } 80% { transform: translate(3px, 0); } }",
+    ".hub .hg-mn-tile { position: relative; padding: 0; border: 0; background: none; cursor: pointer; perspective: 700px; } .hub .hg-mn-tile:disabled, .hg-mn-board:not([data-live]) .hg-mn-tile { opacity: 1; cursor: default; }",
+    ".hg-mn-inner { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform .36s cubic-bezier(.3, 1.2, .5, 1); }",
+    ".hg-mn-board[data-live] .hg-mn-tile:not([data-state]):hover .hg-mn-inner { transform: translateY(-3px); } .hg-mn-board[data-live] .hg-mn-tile:not([data-state]):active .hg-mn-inner { transform: translateY(3px); }",
+    ".hg-mn-tile[data-state] .hg-mn-inner { transform: rotateY(180deg); transition-delay: var(--d, 0ms); }",
+    ".hg-mn-front, .hg-mn-back { position: absolute; inset: 0; border-radius: 16%; backface-visibility: hidden; -webkit-backface-visibility: hidden; }",
+    ".hg-mn-front { background: linear-gradient(180deg, #5b7da3, #46658a); box-shadow: inset 0 2px 0 rgb(255 255 255 / .28), 0 7px 0 #2b435f, 0 12px 14px rgb(0 0 0 / .3); }",
+    ".hg-mn-board[data-live] .hg-mn-front { background: linear-gradient(180deg, #6f9bd0, #4f78ad); } .hg-mn-board[data-live] .hg-mn-tile:hover .hg-mn-front { background: linear-gradient(180deg, #8db6e8, #5f8cc6); }",
+    ".hg-mn-back { display: grid; place-items: center; transform: rotateY(180deg); background: #12233a; box-shadow: inset 0 4px 12px rgb(0 0 0 / .55); } .hg-mn-back svg { width: 66%; height: 66%; }",
+    ".hg-mn-tile[data-state='gem']:not([data-dim]) .hg-mn-back { background: #0f3b3c; box-shadow: inset 0 0 0 2px #38d8a8, 0 0 24px rgb(56 216 168 / .35); }",
+    ".hg-mn-tile[data-state='bomb'] .hg-mn-back { background: #8d2836; } .hg-mn-tile[data-boom] .hg-mn-back { background: radial-gradient(circle, #ffb02e, #e2352f 65%); box-shadow: 0 0 40px rgb(255 90 60 / .8); }",
+    ".hg-mn-tile[data-dim] .hg-mn-back { opacity: .62; } .hg-mn-tile[data-dim] .hg-mn-back svg { width: 50%; height: 50%; }",
+    ".hg-spark { position: absolute; left: 50%; top: 50%; z-index: 3; width: 9px; height: 9px; margin: -4px; border-radius: 50%; pointer-events: none; animation: hg-spark .65s ease-out forwards; } @keyframes hg-spark { to { transform: translate(var(--x), var(--y)) scale(.2); opacity: 0; } }",
 
     /* Plinko */
-    ".hg-pl-wrap { position: relative; width: min(100%, 560px); margin: 0 auto; }",
-    ".hg-pl-canvas { display: block; width: 100%; }",
-    ".hg-pl-labels { position: absolute; left: 0; right: 0; height: 30px; pointer-events: none; }",
-    ".hg-pl-bucket { --c: color-mix(in srgb, var(--hb-red) calc(var(--t, .5) * 100%), var(--hb-gold));",
-    "  position: absolute; top: 0; display: grid; place-items: center; height: 28px; margin: 0 1px; box-sizing: border-box;",
-    "  border-radius: 8px; font-size: 10.5px; font-weight: 900; color: black; overflow: hidden;",
-    "  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 55%, white) 0, var(--c) 48%, color-mix(in srgb, var(--c) 78%, black) 100%);",
-    "  box-shadow: 0 4px 0 color-mix(in srgb, var(--c) 55%, black), inset 0 1px 0 rgb(255 255 255 / .7), 0 0 14px -2px var(--c), 0 8px 16px -6px var(--c); }",
-    ".hg-pl-bucket::after { content: ''; position: absolute; left: 6%; right: 6%; top: 2px; height: 36%; border-radius: 6px 6px 10px 10px;",
-    "  background: linear-gradient(180deg, rgb(255 255 255 / .55), rgb(255 255 255 / 0)); pointer-events: none; }",
-    ".hg-pl-bucket[data-hit='1'] { animation: hg-bucket .35s ease; }",
-    "@keyframes hg-bucket { 40% { transform: translateY(5px); box-shadow: 0 1px 0 color-mix(in srgb, var(--c) 60%, black), 0 0 22px var(--c); } }",
-
-    /* Roulette */
-    ".hg-rl-scene { position: relative; height: 330px; display: grid; place-items: center; }",
-    ".hg-rl-plane { position: relative; width: 300px; height: 300px; }",
-    ".hg-rl-shadow { position: absolute; left: 50%; top: 50%; width: 320px; height: 320px; transform: translate(-50%, -50%); border-radius: 50%;",
-    "  background: radial-gradient(circle, rgb(0 0 0 / .32) 60%, transparent 72%); }",
-    ".hg-rl-spin { --wood: color-mix(in srgb, var(--hb-orange) 38%, black); position: absolute; inset: 0; border-radius: 50%; will-change: transform;",
-    "  box-shadow: 0 0 0 6px var(--wood), 0 0 0 8px var(--hb-gold), 0 8px 20px 8px rgb(0 0 0 / .3); }",
-    ".hg-rl-wheel { width: 100%; height: 100%; display: block; border-radius: 50%; }",
-    ".hg-rl-arm { position: absolute; left: 50%; top: 50%; width: 0; height: 0; will-change: transform; }",
-    ".hg-rl-ball { position: absolute; left: 0; top: 0; width: 13px; height: 13px; margin-top: -6.5px; border-radius: 50%; will-change: transform;",
-    "  background: radial-gradient(circle at 35% 30%, white, color-mix(in srgb, white 80%, var(--hb-ink)) 45%, color-mix(in srgb, var(--hb-ink) 55%, white)); box-shadow: 0 2px 4px rgb(0 0 0 / .5); }",
-    ".hg-rl-result { position: absolute; right: 8px; top: 8px; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 18px;",
-    "  font-size: 24px; font-weight: 900; color: white; opacity: 0; transform: scale(.6); transition: opacity .3s, transform .4s cubic-bezier(.3,1.6,.5,1);",
-    "  box-shadow: 0 10px 24px rgb(0 0 0 / .3), inset 0 1px 0 rgb(255 255 255 / .3); }",
-    ".hg-rl-result[data-on='1'] { opacity: 1; transform: scale(1); }",
-    ".hg-rl-result[data-c='red'], .hg-rl-pill[data-c='red'] { background: var(--hb-red); color: white; }",
-    ".hg-rl-result[data-c='black'], .hg-rl-pill[data-c='black'] { background: var(--hb-black); color: white; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .25); }",
-    ".hg-rl-result[data-c='green'], .hg-rl-pill[data-c='green'] { background: var(--hb-green); color: white; }",
-    ".hg-rl-table { display: grid; grid-template-columns: 1.1fr repeat(12, 1fr) 1.1fr; grid-template-rows: repeat(3, 34px) 30px 30px; gap: 3px;",
-    "  padding: 10px; margin-top: 8px; border-radius: 18px; background: radial-gradient(120% 140% at 50% 0%, color-mix(in srgb, var(--hb-green) 62%, black), color-mix(in srgb, var(--hb-green) 38%, black));",
-    "  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--hb-gold) 50%, transparent), inset 0 8px 24px rgb(0 0 0 / .3), 0 14px 30px -12px rgb(0 0 0 / .45); }",
-    ".hg-rl-table[data-locked='1'] { pointer-events: none; }",
-    ".hg-rl-cell { position: relative; font: inherit; font-size: 12px; font-weight: 800; color: white; cursor: pointer; border: 0; padding: 0; border-radius: 4px;",
-    "  background: rgb(255 255 255 / .04); box-shadow: inset 0 0 0 1.5px white; transition: transform .1s ease, background .15s, filter .15s; }",
-    ".hg-rl-cell:hover { background: rgb(255 255 255 / .2); }",
-    ".hg-rl-cell[data-c='red'] { background: var(--hb-red); }",
-    ".hg-rl-cell[data-c='black'] { background: color-mix(in srgb, var(--hb-black) 84%, white); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .2); }",
-    ".hg-rl-cell[data-c='red']:hover, .hg-rl-cell[data-c='black']:hover, .hg-rl-cell[data-c='green']:hover { filter: brightness(1.25); }",
-    ".hg-rl-zero { grid-row: 1 / 4; grid-column: 1; }",
-    ".hg-rl-cell[data-c='green'] { background: var(--hb-green); }",
-    ".hg-rl-out { font-size: 11px; }",
-    ".hg-rl-cell[data-win='1'] { box-shadow: inset 0 0 0 2px var(--hb-gold), 0 0 16px color-mix(in srgb, var(--hb-gold) 75%, transparent); z-index: 1; animation: hg-pop .35s ease; }",
-    ".hg-rl-stack { position: absolute; right: -4px; top: -6px; z-index: 2; display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 3px;",
-    "  border-radius: 50%; font-size: 9px; font-weight: 900; color: black; background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--hb-gold) 35%, white), var(--hb-gold) 55%, color-mix(in srgb, var(--hb-gold) 55%, black));",
-    "  box-shadow: 0 0 0 2px white inset, 0 0 0 1px color-mix(in srgb, var(--hb-gold) 55%, black), 0 3px 6px rgb(0 0 0 / .45); animation: hg-pop .2s ease; }",
-    ".hg-chips { display: flex; gap: 6px; flex-wrap: wrap; }",
-    ".hg-chip { --chip: var(--hb-ink); width: 40px; height: 40px; border-radius: 50%; font-size: 11.5px; font-weight: 900; color: white;",
-    "  background: radial-gradient(circle, var(--chip) 52%, transparent 53%), repeating-conic-gradient(var(--chip) 0 22.5deg, white 22.5deg 45deg);",
-    "  box-shadow: 0 4px 0 rgb(0 0 0 / .3), 0 6px 14px rgb(0 0 0 / .3); text-shadow: 0 1px 2px rgb(0 0 0 / .6); }",
-    ".hg-chip[data-v='1'] { --chip: color-mix(in srgb, var(--hb-ink) 55%, gray); } .hg-chip[data-v='5'] { --chip: var(--hb-red); } .hg-chip[data-v='25'] { --chip: var(--hb-green); }",
-    ".hg-chip[data-v='100'] { --chip: var(--hb-black); } .hg-chip[data-v='500'] { --chip: color-mix(in srgb, var(--hb-blue) 60%, var(--hb-red)); }",
-    ".hg-chip[data-on='1'] { transform: translateY(-4px); box-shadow: 0 8px 0 rgb(0 0 0 / .3), 0 0 0 3px var(--hb-gold), 0 10px 20px rgb(0 0 0 / .35); }",
+    ".hub .hg-pl-canvas { position: absolute; left: 0; top: 0; display: block; }",
 
     /* Blackjack */
-    ".hg-bj-table { --cw: 74px; --ch: 106px; position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; min-height: 420px; padding: 18px 20px;",
-    "  border-radius: 22px; overflow: hidden; background: radial-gradient(120% 130% at 50% 0%, color-mix(in srgb, var(--hb-green) 58%, black), color-mix(in srgb, var(--hb-green) 34%, black));",
-    "  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--hb-gold) 50%, transparent), inset 0 10px 30px rgb(0 0 0 / .3), 0 14px 30px -12px rgb(0 0 0 / .45); }",
-    ".hg-bj-row { display: flex; flex-direction: column; gap: 8px; align-items: center; }",
-    ".hg-bj-tag { padding: 3px 12px; border-radius: 99px; font-size: 12px; font-weight: 800; color: white; background: rgb(0 0 0 / .32); font-variant-numeric: tabular-nums; }",
-    ".hg-bj-cards { display: flex; justify-content: center; min-height: var(--ch); }",
-    ".hg-bj-cards .hg-card + .hg-card { margin-left: -36px; }",
-    ".hg-bj-msg { min-height: 26px; text-align: center; font-size: 15px; font-weight: 800; color: white; text-shadow: 0 2px 8px rgb(0 0 0 / .5); }",
-    ".hg-bj-msg[data-kind='win'], .hg-bj-msg[data-kind='blackjack'] { color: var(--hb-gold); }",
-    ".hg-bj-msg[data-kind='lose'] { color: color-mix(in srgb, var(--hb-red) 55%, white); }",
-    ".hg-bj-shoe { position: absolute; right: 18px; top: 14px; width: 40px; height: 56px; border-radius: 7px; transform: rotate(6deg);",
-    "  background: repeating-linear-gradient(45deg, var(--hb-acc) 0 5px, color-mix(in srgb, var(--hb-acc) 65%, black) 5px 10px);",
-    "  box-shadow: 0 0 0 2px white inset, 3px 3px 0 rgb(0 0 0 / .25), 6px 6px 0 rgb(0 0 0 / .18); }",
-    ".hg-card { position: relative; width: var(--cw); height: var(--ch); perspective: 700px; animation: hg-deal .42s cubic-bezier(.2,.9,.25,1) both; }",
-    "@keyframes hg-deal { from { transform: translate(140px, -150px) rotate(14deg); opacity: 0; } }",
-    ".hg-card-in { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform .55s cubic-bezier(.3,1.3,.5,1); }",
-    ".hg-card[data-down] .hg-card-in { transform: rotateY(180deg); }",
-    ".hg-card-face, .hg-card-back { position: absolute; inset: 0; border-radius: 9px; backface-visibility: hidden; -webkit-backface-visibility: hidden;",
-    "  box-shadow: 0 6px 14px rgb(0 0 0 / .35); }",
-    ".hg-card-face { display: grid; place-items: center; color: black; background: linear-gradient(160deg, white, color-mix(in srgb, white 86%, var(--hb-bg)));",
-    "  box-shadow: 0 6px 14px rgb(0 0 0 / .35), inset 0 0 0 1px rgb(0 0 0 / .12); }",
-    ".hg-card[data-red='1'] .hg-card-face { color: var(--hb-red); }",
-    ".hg-card-back { transform: rotateY(180deg); background: repeating-linear-gradient(45deg, var(--hb-acc) 0 6px, color-mix(in srgb, var(--hb-acc) 65%, black) 6px 12px);",
-    "  box-shadow: 0 6px 14px rgb(0 0 0 / .35), inset 0 0 0 4px white; }",
-    ".hg-card-idx { position: absolute; left: 7px; top: 5px; display: flex; flex-direction: column; align-items: center; line-height: 1; font-weight: 900; }",
-    ".hg-card-idx b { font-size: 17px; } .hg-card-idx i { font-style: normal; font-size: 14px; margin-top: 1px; }",
-    ".hg-card-idx--br { left: auto; top: auto; right: 7px; bottom: 5px; transform: rotate(180deg); }",
-    ".hg-card-pip { font-size: 38px; line-height: 1; }",
+    ".hg-bj { --cw: clamp(62px, min(11vw, 13.5vh), 104px); flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; }",
+    ".hg-bj-print { position: absolute; left: 50%; top: 18%; width: min(760px, 96%); translate: -50% 0; fill: #f0d68a; opacity: .5; font-family: Georgia, serif; font-weight: 700; pointer-events: none; }",
+    ".hg-bj-row { display: flex; flex-direction: column; align-items: center; gap: 8px; position: relative; } .hg-bj-cards { display: flex; min-height: calc(var(--cw) * 1.4); } .hg-bj-cards .hg-card + .hg-card { margin-left: calc(var(--cw) * -.56); }",
+    ".hg-bj-tag { min-width: 44px; padding: 4px 14px; border-radius: 99px; font-size: 17px; font-weight: 800; text-align: center; color: #fff; background: rgb(3 22 13 / .72); font-variant-numeric: tabular-nums; } .hg-bj-tag:empty, .hg-bj-msg:empty { visibility: hidden; } .hg-bj-tag[data-bust='1'] { background: #c92a3c; }",
+    ".hg-bj .hg-banner { top: 52%; } .hg-bj-msg { align-self: center; justify-self: center; position: relative; z-index: 1; padding: 3px 18px; border-radius: 99px; background: rgb(6 58 36 / .92); min-height: 30px; font-size: 21px; font-weight: 800; text-align: center; text-shadow: 0 2px 6px rgb(0 0 0 / .5); } .hg-bj-msg[data-kind='win'] { color: #ffd35c; } .hg-bj-msg[data-kind='lose'] { color: #ffb0b7; }",
+    ".hg-bj-hands { display: flex; justify-content: center; gap: 48px; } .hg-bj-hand { padding: 8px 14px 6px; border-radius: 16px; } .hg-bj-hand[data-active='1'] { background: rgb(255 211 92 / .14); box-shadow: 0 0 0 2px #ffd35c; }",
+    ".hg-bj-hand[data-kind='win'] .hg-bj-tag, .hg-bj-hand[data-kind='blackjack'] .hg-bj-tag { background: #ffd35c; color: #3a2500; }",
+    ".hg-bj-line { display: flex; align-items: center; gap: 14px; } .hg-bj-spot { display: flex; align-items: center; gap: 9px; min-height: 40px; font-size: 16px; font-variant-numeric: tabular-nums; } .hg-bj-spot .hg-stack { align-self: flex-end; margin-bottom: 7px; }",
+    ".hg-bj-acts { display: flex; gap: 10px; margin-top: 10px; transition: opacity .2s; } .hg-bj-acts[data-on='0'] { opacity: .35; }",
+    ".hub .hg-bj-act { display: flex; align-items: center; gap: 9px; height: 48px; padding: 0 18px; border: 0; border-radius: 13px; font: inherit; font-size: 16px; font-weight: 800; cursor: pointer; color: #10281c; background: #f4efe0; box-shadow: 0 4px 0 #a9a08a; }",
+    ".hub .hg-bj-act--hit { background: #57d99a; box-shadow: 0 4px 0 #1f8a57; } .hub .hg-bj-act--stand { background: #ff8b86; box-shadow: 0 4px 0 #b14440; color: #3b0d0c; }",
+    ".hub .hg-bj-act:hover:not(:disabled) { filter: brightness(1.08); } .hub .hg-bj-act:active:not(:disabled) { transform: translateY(3px); box-shadow: none; } .hub .hg-bj-act:disabled { opacity: .5; cursor: default; }",
+    ".hg-bj-act kbd { font: inherit; font-size: 12px; padding: 1px 7px; border-radius: 6px; background: rgb(0 0 0 / .13); }",
+    ".hub .hg-bj-shoe { position: absolute; right: 6px; top: 2px; width: 88px; height: 112px; border-radius: 14px 14px 10px 10px; background: linear-gradient(160deg, #3b2417, #1d0f08); box-shadow: inset 0 0 0 2px rgb(255 255 255 / .12), 0 10px 18px rgb(0 0 0 / .35); } .hg-bj-shoe i { position: absolute; left: 12px; right: 12px; bottom: 9px; height: 78px; border-radius: 6px; border: 4px solid #fffdf8; background: repeating-linear-gradient(45deg, rgb(255 255 255 / .16) 0 2px, transparent 2px 8px), #26408f; }",
 
-    "@media (max-width: 520px) { .hg-bj-table { --cw: 60px; --ch: 86px; } .hg-bj-cards .hg-card + .hg-card { margin-left: -30px; } .hg-card-pip { font-size: 30px; } }",
-    "@media (prefers-reduced-motion: reduce) { .hg-mn-inner, .hg-card-in { transition: none; } .hg-float, .hg-hist, .hg-rl-stack, .hg-card { animation: none; } }",
+    /* Roulette */
+    ".hub .hg-scene--rl { gap: 14px; } .hg-rl-top { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: stretch; gap: 26px; }",
+    ".hg-rl-wheel { flex: 0 1 auto; height: 100%; aspect-ratio: 1; min-width: 0; display: grid; place-items: center; } .hg-rl-wheel canvas { filter: drop-shadow(0 14px 16px rgb(0 0 0 / .45)); }",
+    ".hg-rl-info { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; width: 168px; }",
+    ".hg-rl-result { display: grid; place-items: center; width: 92px; height: 92px; border-radius: 22px; font-size: 46px; font-weight: 900; font-variant-numeric: tabular-nums; background: rgb(3 22 13 / .5); box-shadow: inset 0 0 0 3px rgb(255 255 255 / .22); }",
+    ".hg-rl-result[data-c] { animation: hg-banner .4s cubic-bezier(.2, 1.3, .4, 1); box-shadow: inset 0 0 0 3px #ffd35c; } .hg-rl-net { height: 38px; font-size: 32px; font-weight: 900; line-height: 38px; font-variant-numeric: tabular-nums; } .hg-rl-net[data-kind='win'] { color: #ffd35c; } .hg-rl-net[data-kind='lose'] { color: #ffb0b7; } .hg-rl-net:not(:empty) { animation: hg-pop .3s ease-out; } .hg-bj-tag:empty, .hg-bj-msg:empty { visibility: hidden; } .hg-rl-rtxt { min-height: 22px; font-size: 15px; font-weight: 700; text-align: center; }",
+    ".hub .hg-scene--rl [data-c='red'] { background: #cf2237; } .hub .hg-scene--rl [data-c='black'] { background: #1d1f28; } .hub .hg-scene--rl [data-c='green'] { background: #12945a; }",
+    ".hg-rl-hist { display: grid; grid-template-columns: repeat(4, 34px); gap: 6px; min-height: 34px; } .hg-rl-pill { display: grid; place-items: center; height: 34px; border-radius: 9px; font-size: 15px; font-weight: 800; animation: hg-pop .25s ease-out; }",
+    ".hg-rl-table { display: grid; grid-template-columns: 1.15fr repeat(12, 1fr) 1.15fr; grid-template-rows: repeat(3, clamp(34px, 6.2vh, 52px)) repeat(2, clamp(30px, 5vh, 42px)); gap: 2px; padding: 2px; touch-action: manipulation; }",
+    ".hub .hg-rl-cell { font: inherit; font-size: 17px; font-weight: 800; color: #fff; cursor: pointer; border: 0; padding: 0; background: #0f6a45; box-shadow: 0 0 0 2px rgb(240 246 236 / .85); } .hub .hg-rl-out { font-size: 15px; } .hg-rl-cell[data-bet='n0'] { border-radius: 8px 0 0 8px; font-size: 24px; }",
+    ".hub .hg-rl-cell[data-hot], .hub .hg-rl-out:hover { filter: brightness(1.45); } .hub .hg-rl-table[data-locked] { pointer-events: none; }",
+    ".hub .hg-rl-cell[data-win] { box-shadow: inset 0 0 0 3px #ffd35c; } .hub .hg-rl-cell[data-win]:not(.hg-rl-out) { box-shadow: inset 0 0 0 4px #ffd35c, 0 0 22px #ffd35c; z-index: 1; }",
+    ".hub .hg-rl-chips { position: absolute; inset: 0; pointer-events: none; z-index: 2; }",
+    ".hg-rl-bet { position: absolute; translate: -50% -50%; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; font-size: 11.5px; font-weight: 900; color: #fff; background: radial-gradient(closest-side, var(--chip) 64%, #fff 66% 71%, transparent 72%), repeating-conic-gradient(from 8deg, #fff 0 16deg, var(--chip) 16deg 60deg); box-shadow: 0 2px 0 color-mix(in srgb, var(--chip) 55%, black), 0 5px 8px rgb(0 0 0 / .45); } .hg-rl-bet[data-new] { animation: hg-drop .2s ease-in; } @keyframes hg-drop { from { transform: translateY(-34px) scale(1.4); opacity: 0; } }",
+
+    "@media (max-width: 860px) { .hg-rl-top { min-height: 260px; gap: 12px; } .hub .hg-rl-cell { font-size: 13px; } .hub .hg-rl-out { font-size: 11px; } .hg-rl-info { width: 110px; } .hg-rl-hist { grid-template-columns: repeat(3, 34px); } .hg-bj-acts { flex-wrap: wrap; justify-content: center; } .hg-mn-step { min-width: 0; font-size: 13px; padding: 0 7px; } .hg-bj-hands { gap: 8px; } }",
+    "@media (max-height: 720px) { .hub-shell:has(> .hub-stage .hg-layout) { padding: 14px 24px; gap: 12px; } .hub .hg-side { gap: 11px; padding: 14px; } }",
   ].join("\n");
 })();
