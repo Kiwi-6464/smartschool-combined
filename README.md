@@ -29,6 +29,8 @@
 - An optional transparent top bar.
 - Widgets and notes on the start page.
 
+<p align="center"><img src="assets/screenshots/home.webp" alt="Start page with widgets: planner, average, tasks, notes and holiday countdown" width="700"></p>
+
 <p align="center"><img src="assets/screenshots/login.webp" alt="Redesigned login page" width="560"></p>
 
 ### 2. Pick your own style
