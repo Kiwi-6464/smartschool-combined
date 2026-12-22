@@ -1,6 +1,4 @@
-<p align="center">
-  <img src="assets/icons/icon-128.png" width="96" height="96" alt="Smartschool Combined logo">
-</p>
+<p align="center"><img src="assets/screenshots/hero.png" alt="Smartschool Combined on a monitor and a laptop"></p>
 
 <h1 align="center">Smartschool Combined</h1>
 
@@ -15,8 +13,6 @@
   &nbsp;·&nbsp; <a href="CHANGELOG.md">Changelog</a>
   &nbsp;·&nbsp; <a href="https://ko-fi.com/smartschoolcombined">Support on Ko-fi</a>
 </p>
-
-<p align="center"><img src="assets/screenshots/hub.webp" alt="The hub with games, your team and your farm" width="760"></p>
 
 <p align="center">
   <b>Like it? Support development.</b><br><br>
