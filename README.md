@@ -11,9 +11,12 @@
 
 <p align="center">
   <a href="https://microsoftedge.microsoft.com/addons/detail/smartschool-combined/lihijfpblolldifpiokeaohbdfcnmdhe"><b>Get it on Edge Add-ons</b></a>
+  &nbsp;·&nbsp; <a href="https://kiwi-6464.github.io/">Demo site</a>
   &nbsp;·&nbsp; <a href="CHANGELOG.md">Changelog</a>
   &nbsp;·&nbsp; <a href="https://ko-fi.com/smartschoolcombined">Support on Ko-fi</a>
 </p>
+
+<p align="center"><img src="assets/screenshots/hub.webp" alt="The hub with games, your team and your farm" width="760"></p>
 
 <p align="center">
   <b>Like it? Support development.</b><br><br>
