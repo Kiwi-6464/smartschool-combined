@@ -187,7 +187,7 @@
     ".ch-card { background: var(--ch-panel); border: 1px solid var(--ch-line); border-radius: 16px; padding: 14px; }",
     ".ch-status { font-weight: 800; font-size: 16px; } .ch-status small { display: block; margin-top: 4px; font-weight: 500; font-size: 13px; color: var(--ch-muted); }",
     ".ch-moves { max-height: 300px; overflow-y: auto; display: grid; grid-template-columns: 34px 1fr 1fr; gap: 2px 4px; align-content: start;",
-    "  font-variant-numeric: tabular-nums; font-size: 14px; scrollbar-width: thin; }",
+    "  font-variant-numeric: tabular-nums; font-size: 14px; }",
     ".ch-moves:empty::before { content: 'Nog geen zetten.'; grid-column: 1 / -1; color: var(--ch-muted); font-size: 13px; }",
     ".ch-no { color: var(--ch-muted); padding: 4px 0; }",
     ".ch-mv { all: unset; box-sizing: border-box; cursor: pointer; padding: 4px 8px; border-radius: 7px; font-weight: 700; display: flex; justify-content: space-between; gap: 6px; }",

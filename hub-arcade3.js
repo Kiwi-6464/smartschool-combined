@@ -328,6 +328,11 @@
     "@keyframes ax-up { from { opacity: 0; transform: translateY(14px) scale(.97); } }",
     ".ax-title { font-size: 28px; font-weight: 900; letter-spacing: -.01em; line-height: 1.1; }",
     ".ax-sub { font-size: 13px; color: var(--ax-mute); }",
+    ".ax-card--over .ax-title { font-size: 32px; } .ax-score { display: flex; flex-direction: column; align-items: center; line-height: 1; margin: 4px 0 0; }",
+    ".ax-score small { font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--ax-mute); }",
+    ".ax-score b { font-size: 56px; font-weight: 900; letter-spacing: -.03em; font-variant-numeric: tabular-nums; margin-top: 4px; }",
+    ".ax-meta { display: flex; gap: 8px; justify-content: center; align-items: center; font-size: 13px; color: var(--ax-mute); margin-bottom: 4px; }",
+    ".ax-coin { font-weight: 800; color: #b7791f; padding: 2px 9px; border-radius: 99px; background: color-mix(in srgb, #f5c542 22%, transparent); }",
     ".ax-seg { display: flex; padding: 3px; gap: 3px; border-radius: 11px; background: color-mix(in srgb, var(--ax-ink) 7%, transparent); }",
     ".ax-seg button { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border: 0; border-radius: 8px; font: inherit; font-size: 13px; color: var(--ax-mute); background: transparent; cursor: pointer; }",
     ".ax-seg button[aria-pressed='true'] { background: var(--ax-bg); color: var(--ax-ink); box-shadow: 0 1px 3px rgb(0 0 0 / .15); }",
@@ -443,9 +448,20 @@
       ov.className = world ? "ax-ov ax-ov--world" : "ax-ov";
       if (world) ov.insertBefore(pixelLogo(o.logo), c);
       else c.appendChild(h("div", "ax-title", kind === "pause" ? "Pauze" : kind === "over" ? (data && data.record ? "Nieuw record!" : (data && data.title) || "Game over") : o.title));
-      if (kind === "over") c.appendChild(h("div", "ax-sub", "Score " + data.score + " · record " + best + (data.coins ? " · +" + data.coins + " munten" : "")));
-      else if (kind === "start") c.appendChild(h("div", "ax-sub", best ? "Je record: " + best : o.sub));
-      if (kind !== "pause") {
+      if (kind === "over") {
+        // the game over card: why you lost, then the score big, then record and coins; no mode toggle or key list in the way
+        c.classList.add("ax-card--over");
+        if (data && data.record && data.title) c.appendChild(h("div", "ax-sub", data.title));
+        var sc = h("div", "ax-score");
+        sc.appendChild(h("small", null, "Score"));
+        sc.appendChild(h("b", null, String(data.score)));
+        c.appendChild(sc);
+        var meta = h("div", "ax-meta");
+        meta.appendChild(h("span", null, data.record ? "Nieuw record" : "Record " + best));
+        if (data.coins) meta.appendChild(h("span", "ax-coin", "+" + data.coins + " munten"));
+        c.appendChild(meta);
+      } else if (kind === "start") c.appendChild(h("div", "ax-sub", best ? "Je record: " + best : o.sub));
+      if (kind === "start") {
         var seg = h("div", "ax-seg");
         seg.setAttribute("role", "group");
         seg.setAttribute("aria-label", "Hoe wil je spelen?");
@@ -471,7 +487,7 @@
         line.appendChild(document.createTextNode(" " + k[1]));
         keys.appendChild(line);
       });
-      c.appendChild(keys);
+      if (kind !== "over") c.appendChild(keys);
     }
     function start() {
       ov.hidden = true;
@@ -1509,12 +1525,12 @@
 
   function oversteek(stage, side, api) {
     if (side) side.hidden = true;
-    var g = osNew(), alive = true, last = 0, splash = [], touch = null, overAt = 0, vb = null, landT = 0, wasHop = false, shake = 0, deadT = 0, reportIn = -1;
+    var g = osNew(), alive = true, last = 0, splash = [], touch = null, overAt = 0, vb = null, landT = 0, wasHop = false, shake = 0, deadT = 0, reportIn = -1, dead = false;
     var sh = shell(stage, api, {
       id: "oversteek", title: "Oversteek", perCoin: 10, sound: true, sub: "Hup over wegen, rivieren en sporen. Blijf niet staan: de rand achter je kruipt mee.",
       stats: ["Score"],
       keys: [[["↑", "W", "Spatie"], "vooruit (of tik)"], [["←", "→", "↓"], "opzij en terug (of veeg)"], [["P"], "pauze"]],
-      onStart: function () { g = osNew(); splash = []; vb = null; shake = 0; deadT = 0; reportIn = -1; landT = 0; wasHop = false; },
+      onStart: function () { g = osNew(); splash = []; vb = null; shake = 0; deadT = 0; reportIn = -1; landT = 0; wasHop = false; dead = false; },
       pads: [["left", "Links", function () { act("left"); }], ["up", "Vooruit", function () { act("up"); }], ["down", "Terug", function () { act("down"); }], ["right", "Rechts", function () { act("right"); }]],
     });
     function act(d) {
@@ -1551,7 +1567,8 @@
       var dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
       last = now;
       if (sh.state() === "run") {
-        if (!g.over) {
+        // also when a tap during a hop ended the game (osMove checks the landing): the death must still be played and reported
+        if (!g.over || !dead) {
           var steps = Math.ceil(dt / 0.01);
           for (var i = 0; i < steps && !g.over; i++) osStep(g, dt / steps);
           if (wasHop && g.hop <= 0 && !g.over) landT = 0.1;
@@ -1564,7 +1581,7 @@
           wasHop = g.hop > 0;
           sh.setStat(0, g.best);
           if (g.over) {
-            deadT = 0; reportIn = 0.75; shake = reduced ? 0 : 0.25;
+            dead = true; deadT = 0; reportIn = 0.75; shake = reduced ? 0 : 0.25;
             if (g.death === "water") { noise(0.5, 0.16, 900); tone(500, 0.3, "sine", 0.04, 150, 0.05); }
             else if (g.death === "slow") tone(300, 0.5, "sawtooth", 0.04, 90);
             else { noise(0.3, 0.2, 400); tone(160, 0.25, "square", 0.05, 50); }

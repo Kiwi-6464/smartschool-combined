@@ -1289,7 +1289,9 @@
       typeof entry.checkedAt === "number" &&
       Date.now() - entry.checkedAt < CALC_TTL_MS &&
       // An older build cached "granted" without a class; ask again instead of trusting it.
-      !(entry.granted && !entry.className)
+      !(entry.granted && !entry.className) &&
+      // an older build cached a whole top-bar text as the class; ask again
+      !(entry.className && entry.className.length > 24)
     );
   }
 
@@ -1425,14 +1427,15 @@
       }
       if (!node) continue;
       var text = (node.textContent || "").replace(/\s+/g, " ").trim();
-      if (text && classMatches(text)) return text.slice(0, 80);
+      // only the class itself: the whole top bar ("Doneer <name> Profielinstellingen ... 5D-TWE") once ended up as the class
+      if (text && classMatches(text)) return "5D-TWE";
     }
     return "";
   }
 
   function classFromUrl() {
     var url = location.pathname + location.search;
-    return classMatches(url) ? decodeURIComponent(url).slice(0, 80) : "";
+    return classMatches(url) ? "5D-TWE" : "";
   }
 
   function checkCalculatorAccess() {

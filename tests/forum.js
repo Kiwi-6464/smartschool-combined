@@ -68,6 +68,11 @@ const send = (msg) => new Promise((resolve) => { let handled = false; listeners.
   assert(r3.ok && JSON.parse(dbGet(["forum", "levels", r3.id]).data).v === 3, "a v3 level (half block, colour trigger) is stored as v3");
   assert.strictEqual((await send(Object.assign({ type: "ssc:forumPost" }, lvl, { data: { v: 3, o: "s5,0;s10,0;s20,0;K8,7" } }))).error, "bad_level", "colour outside the palettes refused");
   dbSet(["forum", "levels", r3.id], null);
+  const r4 = await send(Object.assign({ type: "ssc:forumPost" }, lvl, { title: "Nieuw spul", data: { v: 4, o: "m5,0;s10,0;q20,0;y30,2;X40,9;e44,3", p: 2 } }));
+  assert(r4.ok && JSON.parse(dbGet(["forum", "levels", r4.id]).data).v === 4, "a level with 7.1.1 parts is stored as v4");
+  const r5 = await send(Object.assign({ type: "ssc:forumPost" }, lvl, { title: "Oud", data: { v: 4, o: "s5,0;s10,0;s20,0", p: 2 } }));
+  assert(r5.ok && JSON.parse(dbGet(["forum", "levels", r5.id]).data).v === 2, "a plain level is stored as v2 even when sent as v4");
+  dbSet(["forum", "levels", r4.id], null); dbSet(["forum", "levels", r5.id], null);
   assert.strictEqual((await send(Object.assign({ type: "ssc:forumPost" }, lvl, { title: "x".repeat(41) }))).error, "bad_request", "long title refused");
   const stored = dbGet(["forum", "levels", r.id]);
   assert(stored.authUid === "uid-1" && stored.title === "Spike party" && typeof stored.data === "string", "the post is stored with the anonymous uid");

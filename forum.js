@@ -8,7 +8,7 @@
  * root so the page theme cannot make it unreadable. Who may post is checked there and here (class "TWE", like the league);
  * who may approve or delete other people's posts is decided by the database rules (/admins/{uid}), not by this file.
  *
- *   window.sscForumOpen({ tab: "levels" | "themes", onPlayLevel: function (data, title) {} })
+ *   window.sscForumOpen({ tab: "levels" | "themes", onPlayLevel: function (data, title) {}, onBuild: function () {}, onRemix: function (data, title) {} })
  *   window.sscForumPostLevel(title, data)  ->  Promise<{ ok, msg }>   (called by the Cube Dash editor)
  */
 (function () {
@@ -58,6 +58,8 @@
     ".badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: color-mix(in srgb, var(--ssc-text, #1a1a2e) 11%, transparent); }",
     ".badge.gold { background: #f5c542; color: #3b2b00; } .badge.new { background: #1f8f55; color: #fff; } .badge.pending { background: #b7791f; color: #fff; }",
     ".badge.diff { background: color-mix(in srgb, var(--ssc-accent, #2b6cb0) 22%, transparent); }",
+    ".badge.feat { background: transparent; box-shadow: 0 0 0 1px rgba(128,128,128,.35) inset; font-weight: 600; }",
+    ".seg.diffs button { padding: 6px 10px; font-size: 13px; }",
     ".post.top1 { box-shadow: 0 0 0 2px #f5c542 inset; }",
     ".list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; align-items: start; }",
     ".list .empty { grid-column: 1 / -1; }",
@@ -116,7 +118,7 @@
     switch (r.error) {
       case "not_allowed": return "Het forum is alleen voor klas 5D-TWE.";
       case "denied": return "De database weigert dit. De forum-regels moeten eerst in Firebase gezet zijn (database.rules.json), en alleen de beheerder mag goedkeuren.";
-      case "network": return "Geen verbinding met de server. Probeer het later opnieuw.";
+      case "network": return "Geen verbinding met de server. Probeer het later opnieuw." + (r.detail ? " (aanmelden: " + r.detail + ")" : "");
       case "bad_level": return "Dit level is niet geldig.";
       case "bad_image": return "De afbeelding is niet geldig of te groot.";
       case "bad_theme": return "De kleuren van dit thema zijn niet geldig.";
@@ -215,7 +217,7 @@
     var rgb = (getComputedStyle(probe).color.match(/[\d.]+/g) || [43, 108, 176]).map(Number); probe.remove();
     win.style.setProperty("--on-accent", (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255 > 0.58 ? "#111" : "#fff");
 
-    var me = null, tab = opts.tab === "themes" ? "themes" : "levels", sort = "best", formOpen = false, query = "", onlyMine = false;
+    var me = null, tab = opts.tab === "themes" ? "themes" : "levels", sort = "best", formOpen = false, query = "", onlyMine = false, diffWant = "";
     var items = { levels: null, themes: null }, failed = { levels: "", themes: "" };
 
     function say(t, kind) { statusEl.textContent = t || ""; statusEl.setAttribute("data-kind", kind || ""); }
@@ -300,6 +302,7 @@
       if (typeof window.sscHubOpenGame !== "function") return false;
       if (pending.level) window.sscPendingLevel = pending.level;
       if (pending.editor) window.sscPendingEditor = true;
+      if (pending.remix) window.sscPendingRemix = pending.remix;
       close(); window.sscHubOpenGame("geometry");
       return true;
     }
@@ -323,8 +326,18 @@
       return bar;
     }
 
+    /** The level picture and facts, worked out once per item (the list repaints on every key in the search box). */
+    function preview(it) {
+      if (it._pv !== undefined) return it._pv;
+      var d = null;
+      try { d = JSON.parse(it.data); } catch (e) { d = null; }
+      it._d = d;
+      it._pv = d && window.sscHubGames && typeof window.sscHubGames.geometryPreview === "function" ? window.sscHubGames.geometryPreview(d, 320, 100) : null;
+      return it._pv;
+    }
     function matches(it) {
       if (onlyMine && !it.own) return false;
+      if (diffWant && it.data) { var pv0 = preview(it); if (!pv0 || difficulty(pv0) !== diffWant) return false; }
       var q = query.trim().toLowerCase();
       return !q || (it.title + " " + it.name).toLowerCase().indexOf(q) !== -1;
     }
@@ -338,7 +351,7 @@
     }
 
     function paintLevels() {
-      body.appendChild(el("div", "intro", "Levels die klasgenoten in Cube Dash gebouwd hebben. Speel ze en stem op de goede. Zelf een level maken? Druk op “Nieuw level bouwen”: je klikt blokken en spikes op een raster."));
+      body.appendChild(el("div", "intro", "Levels die klasgenoten in Cube Dash gebouwd hebben. Speel ze en stem op de goede. Met Remix open je een level in de editor en maak je er je eigen versie van. Zelf iets maken? “Nieuw level bouwen”: blokken, spikes, pads, orbs, portalen en versiering op een raster, of begin met een willekeurig level."));
       var top = el("div", "row"), mk = el("button", "btn big", "Nieuw level bouwen"); mk.addEventListener("click", build);
       top.appendChild(mk); top.appendChild(el("span", "hint", items.levels ? items.levels.length + (items.levels.length === 1 ? " level" : " levels") + " op het forum" : failed.levels ? "" : "Laden…"));
       body.appendChild(top);
@@ -350,9 +363,8 @@
         if (!all.length) { box.appendChild(el("div", "empty", "Nog geen levels. Wees de eerste: bouw er een met “Nieuw level bouwen”!")); return; }
         if (!list.length) { box.appendChild(el("div", "empty", "Geen levels gevonden voor deze zoekopdracht.")); return; }
         list.forEach(function (it) {
-          var row = el("div", "post" + (it.id === best ? " top1" : "")), t = el("div", "t"), acts = el("div", "acts"), d = null;
-          try { d = JSON.parse(it.data); } catch (e) { d = null; }
-          var pv = d && window.sscHubGames && typeof window.sscHubGames.geometryPreview === "function" ? window.sscHubGames.geometryPreview(d, 320, 100) : null;
+          var row = el("div", "post" + (it.id === best ? " top1" : "")), t = el("div", "t"), acts = el("div", "acts");
+          var pv = preview(it), d = it._d;
           if (pv) { pv.canvas.className = "thumb"; pv.canvas.setAttribute("role", "img"); pv.canvas.setAttribute("aria-label", "Voorbeeld van " + it.title); row.appendChild(pv.canvas); }
           var title = el("b", "", it.title);
           t.appendChild(title);
@@ -361,6 +373,7 @@
           if (isNew(it)) tags.appendChild(badge("Nieuw", "new"));
           if (it.own) tags.appendChild(badge("Van jou"));
           if (pv) tags.appendChild(badge(difficulty(pv), "diff"));
+          if (pv && pv.feats) pv.feats.forEach(function (f) { tags.appendChild(badge(f, "feat")); });
           if (tags.childNodes.length) t.appendChild(tags);
           t.appendChild(el("span", "", "door " + it.name + " · " + ago(it.createdAt)));
           t.appendChild(el("span", "", (pv ? "± " + pv.seconds + " s · " + pv.objects + " obstakels · " : "") + "score " + score(it)));
@@ -371,11 +384,24 @@
             else if (!openGame({ level: { d: d, t: it.title } })) say("Open Cube Dash in de Arcade om te spelen.", "err");
           });
           if (it.own || me.admin) { var del = el("button", "btn warn sm", "Verwijder"); del.addEventListener("click", function () { remove("levels", it); }); acts.appendChild(del); }
+          var mix = el("button", "btn ghost sm", "Remix"); mix.title = "Open dit level in de editor en maak er je eigen versie van";
+          mix.addEventListener("click", function () {
+            if (typeof opts.onRemix === "function") { close(); opts.onRemix(d, it.title); }
+            else if (!openGame({ remix: { d: d, t: it.title } })) say("Open Cube Dash in de Arcade om te remixen.", "err");
+          });
+          if (d) acts.appendChild(mix);
           acts.appendChild(play);
           box.appendChild(row);
         });
       }
-      body.appendChild(toolbar("levels", fill)); body.appendChild(box); fill();
+      var bar = toolbar("levels", fill), dseg = el("div", "seg diffs");
+      [["", "Alle"], ["Makkelijk", "Makkelijk"], ["Normaal", "Normaal"], ["Moeilijk", "Moeilijk"], ["Extreem", "Extreem"]].forEach(function (o) {
+        var b = el("button", "", o[1]); b.setAttribute("aria-pressed", diffWant === o[0] ? "true" : "false");
+        b.addEventListener("click", function () { diffWant = o[0]; Array.prototype.forEach.call(dseg.children, function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); }); fill(); });
+        dseg.appendChild(b);
+      });
+      bar.appendChild(dseg);
+      body.appendChild(bar); body.appendChild(box); fill();
     }
 
     function useTheme(it) {

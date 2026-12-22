@@ -175,11 +175,11 @@
     ".settings-page-main-title { font-size: 2.25rem; font-weight: 700; margin: 0; }",
     ".settings-page-main-title:not(:first-child) { margin-top: 2rem; }",
     ".settings-page-section-title { font-size: 1.6rem; font-weight: 600; margin: 2rem 0 0.1rem; }",
-    ".settings-page-description { opacity: .8; font-weight: 400; max-width: 30rem; font-size: 1rem; margin: 0 0 0.75rem; }",
+    ".settings-page-description { opacity: .8; font-weight: 400; max-width: 44rem; font-size: 1rem; margin: 0 0 0.75rem; }",
 
     /* toggle row — ui.css .ssc-input-with-label + settings.css */
     ".ssc-input-with-label {",
-    "  box-sizing: border-box; border-radius: 999999px; min-width: 20rem; max-width: 30rem;",
+    "  box-sizing: border-box; border-radius: 999999px; min-width: 20rem; max-width: 38rem;",
     "  background-color: var(--ssc-base01, #f0f2f5); border: 2px solid var(--ssc-base02, #e5e7eb);",
     "  padding: 0.75rem 1rem; display: flex; flex-direction: row; align-items: center;",
     "  justify-content: space-between; gap: 1rem; font-size: 1.4rem;",
@@ -216,7 +216,7 @@
     /* labeled slider — settings.css .settings-page-slider-container */
     ".settings-page-slider-container {",
     "  box-sizing: border-box; display: flex; flex-direction: row; align-items: center; gap: 1rem;",
-    "  height: 4rem; max-width: 30rem; min-width: 20rem; padding: 0 1rem; margin: 0 0 1rem;",
+    "  height: 4rem; max-width: 38rem; min-width: 20rem; padding: 0 1rem; margin: 0 0 1rem;",
     "  border-radius: 1000px; background-color: var(--ssc-base01, #f0f2f5);",
     "  border: 2px solid var(--ssc-base02, #e5e7eb); box-shadow: 0 2px 10px 0 var(--ssc-shadow, rgba(0,0,0,.15));",
     "}",
@@ -237,37 +237,59 @@
     ".ssc-sw-row-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 1rem; }",
     ".ssc-sw-status { font-size: 1rem; opacity: .75; margin: -0.5rem 0 1rem; }",
     ".ssc-sw-confirm {",
-    "  max-width: 30rem; box-sizing: border-box; padding: 1rem; margin: 0 0 1rem; border-radius: 1rem;",
+    "  max-width: 38rem; box-sizing: border-box; padding: 1rem; margin: 0 0 1rem; border-radius: 1rem;",
     "  border: 2px solid var(--ssc-accent, #2b6cb0); background: var(--ssc-base01, #f0f2f5); font-size: 1.2rem;",
     "}",
 
     /* theme selector — themes.ts ThemeSelector (folders → tiles) */
     ".theme-top-container { display: flex; align-items: center; gap: 0.75rem; margin: 0.5rem 0 0.75rem; }",
     ".theme-top-container button {",
-    "  font: inherit; font-size: 1.4rem; line-height: 1; width: 2.75rem; height: 2.75rem;",
-    "  border-radius: 1rem; border: 2px solid var(--ssc-base02, #e5e7eb);",
-    "  background: var(--ssc-base01, #f0f2f5); color: var(--ssc-text, #1a1a2e); cursor: pointer; pointer-events: auto;",
+    "  font: inherit; font-size: 1.2rem; font-weight: 700; line-height: 1; height: 2.9rem; padding: 0 1.1rem 0 .8rem; display: inline-flex; align-items: center; gap: .4rem;",
+    "  border-radius: 99rem; border: 1px solid var(--ssc-base03, #d1d5db); white-space: nowrap;",
+    "  background: var(--ssc-base01, #f0f2f5); color: var(--ssc-text, #1a1a2e); cursor: pointer; pointer-events: auto; transition: background .15s, border-color .15s;",
     "}",
+    ".theme-top-container button:hover, .theme-top-container button:focus-visible { border-color: var(--ssc-accent, #2b6cb0); color: var(--ssc-accent, #2b6cb0); outline: none; }",
+    ".theme-top-container button b { font-size: 1.7rem; font-weight: 400; margin-top: -.2rem; }",
     ".current-category { margin: 0; font-size: 1.6rem; font-weight: 600; }",
     ".theme-search { margin-left: auto; min-width: 12rem; max-width: 18rem; flex: 1; padding: .55rem .9rem; font: inherit; font-size: 1.2rem; border-radius: 99rem; border: 1px solid var(--ssc-base03, #d1d5db); background: var(--ssc-base01, #f0f2f5); color: var(--ssc-text, #1a1a2e); }",
     ".theme-search:focus-visible { outline: 2px solid var(--ssc-accent, #2b6cb0); outline-offset: 2px; }",
     ".theme-none { grid-column: 1 / -1; margin: 1rem 0; opacity: .7; font-size: 1.2rem; }",
     ".theme-tiles[hidden] { display: none; }",
-    ".theme-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 1rem; width: 100%; padding-right: 1rem; box-sizing: border-box; }",
+    ".theme-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr)); gap: 1.1rem; width: 100%; padding-right: 1rem; box-sizing: border-box; }",
+    /* the folder overview: always four folders on a row (three, then two, on a narrow window) */
+    ".theme-tiles.is-folders { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }",
+    "@media (max-width: 980px) { .theme-tiles.is-folders { grid-template-columns: repeat(3, minmax(0, 1fr)); } }",
+    "@media (max-width: 720px) { .theme-tiles.is-folders { grid-template-columns: repeat(2, minmax(0, 1fr)); } }",
     ".theme-tile {",
     "  display: flex; flex-direction: column; overflow: hidden; padding: 0; text-align: left;",
     "  border-radius: 1.25rem; border: 3px solid var(--ssc-base02, #e5e7eb);",
     "  background: var(--ssc-base01, #f0f2f5); color: var(--ssc-text, #1a1a2e);",
     "  font: inherit; cursor: pointer; pointer-events: auto;",
     "}",
-    ".theme-tile:hover { border-color: var(--ssc-base03, #d1d5db); }",
-    ".theme-tile.is-selected { border-color: var(--ssc-accent, #2b6cb0); }",
+    ".theme-tile { position: relative; isolation: isolate; transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; box-shadow: 0 1px 2px rgba(0,0,0,.06); }",
+    ".theme-tile:hover { border-color: var(--ssc-base03, #d1d5db); transform: translateY(-2px); box-shadow: 0 10px 24px -14px rgba(0,0,0,.45); }",
+    ".theme-tile:focus-visible { outline: 3px solid var(--ssc-accent, #2b6cb0); outline-offset: 2px; }",
+    ".theme-tile.is-selected { border-color: var(--ssc-accent, #2b6cb0); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ssc-accent, #2b6cb0) 28%, transparent); }",
+    ".theme-tile.is-selected::after { content: ''; position: absolute; top: .6rem; right: .6rem; z-index: 2; width: 2.2rem; height: 2.2rem; border-radius: 50%;",
+    "  background: var(--ssc-accent, #2b6cb0) url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\") center / 1.3rem no-repeat;",
+    "  box-shadow: 0 2px 8px rgba(0,0,0,.35); }",
+    /* a photo tile: the picture fills the tile, the name and count lie on a dark fade at the bottom */
+    ".theme-tile .image-container[data-photo] { background-color: color-mix(in srgb, var(--ssc-text, #1a1a2e) 10%, transparent); transition: transform .35s ease, opacity .35s ease; }",
+    ".theme-tile .image-container[data-photo='loading'] { background-image: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.35) 50%, transparent 70%) !important; background-size: 220% 100%; animation: ssc-shimmer 1.2s linear infinite; }",
+    "@keyframes ssc-shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }",
+    ".theme-tile .image-container[data-photo='1'] { animation: ssc-fadein .35s ease; }",
+    "@keyframes ssc-fadein { from { opacity: 0; } to { opacity: 1; } }",
+    ".theme-tile:hover .image-container[data-photo='1'] { transform: scale(1.05); }",
+    ".theme-tile:has(.image-container[data-photo]) .theme-tile-bottom { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; padding: 1.6rem .8rem .6rem;",
+    "  color: #fff; background: linear-gradient(to top, rgba(0,0,0,.78), rgba(0,0,0,.35) 60%, transparent); text-shadow: 0 1px 2px rgba(0,0,0,.5); }",
+    ".theme-tile:has(.image-container[data-photo]) .theme-tile-count { opacity: 1; background: rgba(255,255,255,.22); padding: .1rem .55rem; border-radius: 99rem; font-weight: 700; }",
+    ".theme-tile:has(.image-container[data-photo]) .image-container { aspect-ratio: 16 / 10.5; }",
     ".theme-tile .image-container {",
     "  aspect-ratio: 16 / 10; width: 100%; background-size: cover; background-position: center;",
     "  display: flex; align-items: center; justify-content: center; font-size: 2.5rem;",
     "}",
     ".theme-tile-bottom { padding: 0.5rem 0.75rem; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }",
-    ".theme-tile-title { font-size: 1.2rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".theme-tile-title { font-size: 1.25rem; font-weight: 700; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; min-width: 0; }",
     ".theme-tile-count { font-size: 1rem; opacity: .7; flex: none; }",
     /* "+ Eigen thema": the last tile of the grid, and the builder it opens */
     "#settings-window { position: relative; }",
@@ -447,7 +469,7 @@
     ".ssc-tile-glyph { width: 40%; height: 40%; color: var(--ssc-accent, #2b6cb0); }",
 
     /* widget rows */
-    ".ssc-sw-list { display: flex; flex-direction: column; width: 100%; max-width: 30rem; }",
+    ".ssc-sw-list { display: flex; flex-direction: column; width: 100%; max-width: 38rem; }",
     ".ssc-sw-row { cursor: default; }",
     ".ssc-sw-row[data-drag='1'] { outline: 2px dashed var(--ssc-accent, #2b6cb0); }",
     ".ssc-sw-grip { cursor: grab; opacity: .6; letter-spacing: -2px; user-select: none; pointer-events: auto; }",
@@ -820,24 +842,29 @@
 
   /* ---------- page: Uiterlijk ---------- */
 
-  var THEME_CATEGORY_ORDER = ["car", "japan", "space", "games", "animals", "mountains", "water", "sky", "seasons", "night", "system", "dark", "light", "other"];
+  var THEME_CATEGORY_ORDER = ["supercars", "streetcars", "japan", "city", "space", "games", "animals", "mountains", "water", "sky", "forest", "winter", "system", "abstract", "plain", "other"];
   var THEME_CATEGORY_NAMES = {
-    car: "Auto's",
+    supercars: "Supercars",
+    streetcars: "Straat & rally",
     japan: "Japan",
+    city: "Stad & neon",
     space: "Ruimte",
-    games: "Games",
+    games: "Games & films",
     animals: "Dieren & fantasie",
-    mountains: "Bergen",
-    water: "Zee & meer",
-    sky: "Woestijn & lucht",
-    seasons: "Seizoenen & planten",
-    night: "Nacht & tech",
+    mountains: "Bergen & meren",
+    water: "Zee & kust",
+    sky: "Lucht & woestijn",
+    forest: "Bossen & planten",
+    winter: "Winter & kerst",
     system: "Systemen",
-    dark: "Donker (effen)",
-    light: "Licht (effen)",
+    abstract: "Abstract",
+    plain: "Effen kleuren",
     other: "Overig",
     custom: "Eigen",
   };
+  /** The picture on each folder (skipped when the theme is not in this build, e.g. the store build). */
+  var FOLDER_COVER = { supercars: "911", streetcars: "rallyaudi", japan: "japan", city: "stalker", space: "gargantua", games: "minecraft",
+    animals: "dragon", mountains: "morninglake", water: "summer", sky: "aurora", forest: "fall", winter: "christmastree", system: "windows11blue", abstract: "infinitypurple" };
   var SKIP_THEMES = { defaultCustom: true };
   var themeCategory = "all"; // smpp ThemeSelector.currentCategory
 
@@ -889,7 +916,17 @@
   function themePreviewStyle(node, id) {
     var url = typeof window.sscThemeBackground === "function" ? window.sscThemeBackground(id) : "";
     if (url) {
-      node.style.backgroundImage = 'url("' + url + '")';
+      var thumb = typeof window.sscThemeThumb === "function" ? window.sscThemeThumb(id) : "";
+      node.setAttribute("data-photo", "loading");
+      var show = function (u) {
+        node.style.backgroundImage = 'url("' + u + '")';
+        node.setAttribute("data-photo", "1");
+      };
+      var pre = new Image();
+      pre.decoding = "async";
+      pre.onload = function () { show(pre.src); };
+      pre.onerror = function () { if (thumb && pre.src.indexOf("/thumbs/") !== -1) pre.src = url; else show(url); };
+      pre.src = thumb || url;
       return;
     }
     var t = (window.SSC_THEMES || {})[id];
@@ -897,6 +934,7 @@
     var a = css["--ssc-base00"] || "#222";
     var b = css["--ssc-accent"] || "#888";
     node.style.backgroundImage = "linear-gradient(135deg, " + a + " 55%, " + b + ")";
+    node.setAttribute("data-photo", "1");
   }
 
   function themeTile(title, onClick, selected, decorate, count) {
@@ -931,7 +969,9 @@
     container.textContent = "";
     var top = el("div", "theme-top-container");
     if (themeCategory !== "all") {
-      var back = el("button", null, "‹");
+      var back = el("button");
+      back.appendChild(el("b", null, "‹"));
+      back.appendChild(document.createTextNode("Alle thema's"));
       back.type = "button";
       back.setAttribute("aria-label", "Terug naar alle categorieën");
       back.addEventListener("click", function () {
@@ -942,7 +982,7 @@
     }
     var titleText = themeCategory === "all"
       ? "Alle thema's"
-      : (THEME_CATEGORY_NAMES[themeCategory] || themeCategory) + " thema's";
+      : (THEME_CATEGORY_NAMES[themeCategory] || themeCategory);
     top.appendChild(el("h2", "current-category", titleText));
     var search = null;
     if (themeCategory === "all") {
@@ -967,11 +1007,13 @@
     }
 
     if (themeCategory === "all") {
+      grid.classList.add("is-folders");
       // "Geen thema": Smartschool's own colours.
       var none = themeTile("Geen thema", function () {
         choose({ theme: "default" });
       }, active === "default", function (img) {
         img.style.backgroundImage = "linear-gradient(135deg, #ff520e, #ffb08a)";
+        img.setAttribute("data-photo", "1");
       });
       none.dataset.tid = "default";
       grid.appendChild(none);
@@ -994,11 +1036,12 @@
               img.appendChild(paletteIcon);
               img.style.backgroundImage = "linear-gradient(135deg, var(--ssc-base02, #e5e7eb), var(--ssc-base01, #f0f2f5))";
             } else {
-              // Folder cover: the first theme that has a photograph.
+              // Folder cover: the chosen picture for the folder, else the first theme that has a photograph.
               var cover = ids[0];
-              for (var i = 0; i < ids.length; i++) {
-                if (typeof window.sscThemeBackground === "function" && window.sscThemeBackground(ids[i])) {
-                  cover = ids[i];
+              var pick = FOLDER_COVER[cat], order = pick && ids.indexOf(pick) !== -1 ? [pick].concat(ids) : ids;
+              for (var i = 0; i < order.length; i++) {
+                if (typeof window.sscThemeBackground === "function" && window.sscThemeBackground(order[i])) {
+                  cover = order[i];
                   break;
                 }
               }
@@ -1080,6 +1123,7 @@
       img.style.backgroundImage =
         "linear-gradient(135deg, " + (entry.bg || "#141414") + " 0 52%, " + (entry.card || "#1f1f1f") + " 52% 74%, " +
         (entry.accent || "#3ba37a") + " 74%)";
+      img.setAttribute("data-photo", "1");
     });
     tile.dataset.tid = "custom:" + entry.id;
     wrap.appendChild(tile);
@@ -2176,7 +2220,7 @@
   /* ---------- page: Overig ---------- */
 
   function pageOther(s) {
-    pageEl.appendChild(createMainTitle("Overig"));
+    pageEl.appendChild(createMainTitle("Instellingen"));
     pageEl.appendChild(createSectionTitle("Prestaties"));
     pageEl.appendChild(createDescription("Zet animaties uit voor betere prestaties op tragere toestellen."));
     pageEl.appendChild(createSettingsButtonWithLabel(
@@ -2185,6 +2229,22 @@
         save({ performanceMode: on });
       }
     ));
+    pageEl.appendChild(createSectionTitle("Privacy"));
+    pageEl.appendChild(createDescription("De extensie telt zichzelf: één keer per dag een seintje met alleen de versie en de datum (geen naam, geen Smartschool-id), bewaard onder de anonieme Firebase-id van deze browser. Zo weet de maker hoeveel mensen ze gebruiken. Zet je dit uit, dan wordt je telling gewist."));
+    pageEl.appendChild(createSettingsButtonWithLabel(
+      "settings-page-usage-count-button", "Meetellen in de gebruikersteller", s.usageCount !== false,
+      function (on) {
+        save({ usageCount: on });
+      }
+    ));
+    pageEl.appendChild(createSectionTitle("Over"));
+    pageEl.appendChild(createDescription("Wat er nieuw is, wat de extensie allemaal kan, de privacyverklaring en de credits."));
+    [["Wat is er nieuw", "new"], ["Privacy", "privacy"], ["Credits", "credits"]].forEach(function (b) {
+      pageEl.appendChild(createActionButton(b[0], function () {
+        var load = typeof window.sscLoadModule === "function" ? window.sscLoadModule("welcome") : Promise.resolve();
+        load.then(function () { if (window.sscWelcome) window.sscWelcome.showWelcome(null, b[1]); }, function () { /* module missing: nothing to show */ });
+      }));
+    });
   }
 
   /* ---------- page switching ---------- */

@@ -2,18 +2,16 @@
 const fs = require("fs"), path = require("path"), vm = require("vm"), assert = require("assert");
 const dir = path.join(__dirname, "..");
 const adm = fs.readFileSync(path.join(dir, "admin.js"), "utf8");
-const tamper = new Function(adm.slice(adm.indexOf("function tamper"), adm.indexOf("/* tamper:end */")) + "; return tamper;")();
-assert.strictEqual(tamper({ coins: 900, peak: 1000 }), "", "balance below the peak is fine");
-assert.strictEqual(tamper({ coins: 1000, peak: 1000 }), "", "balance equal to the peak is fine");
-assert.strictEqual(tamper({ coins: 50, peak: 0 }), "", "an old record without a peak is never flagged");
+const tamper = new Function(adm.slice(adm.indexOf("var SCRIPT_PEAK"), adm.indexOf("/* tamper:end */")) + "; return tamper;")();
+assert.strictEqual(tamper({ coins: 900, peak: 1000 }), "", "a normal balance is fine");
+assert.strictEqual(tamper({ coins: 9000, peak: 1000 }), "", "only the coin script is looked for now (balance above peak is no longer flagged)");
+assert.strictEqual(tamper({ coins: 5e6, peak: 9e11 }), "", "a big but reachable peak is fine");
 assert.strictEqual(tamper({ coins: 1e15, peak: 1e15, unlimited: 1 }), "", "unlimited is never flagged");
-assert(tamper({ coins: 9000, peak: 1000 }), "a balance above its own peak is flagged");
-
-const pace = new Function(adm.slice(adm.indexOf("function pace"), adm.indexOf("/* rate:end */")) + "; return pace;")();
-assert.strictEqual(pace(null, { coins: 9e9, peak: 9e9 }, 1e6), 0, "no baseline, no pace");
-assert.strictEqual(pace({ coins: 0, peak: 0, t: 0 }, { coins: 9e9, peak: 9e9 }, 599000), 0, "a baseline younger than 10 minutes is ignored");
-assert.strictEqual(pace({ coins: 0, peak: 0, t: 0 }, { coins: 6000, peak: 6000 }, 600000), 10, "6000 coins in 10 minutes = 10 per second");
-assert.strictEqual(pace({ coins: 5000, peak: 5000, t: 0 }, { coins: 100, peak: 5000 }, 3600000), 0, "spending is not earning");
+assert(tamper({ coins: 5e6, peak: 1e15 }), "an old version filled by the script: peak 1e15 is flagged");
+assert.strictEqual(tamper({ coins: 1e15, peak: 1e15, adminSetAt: 5 }), "", "coins the owner gave raise the peak: not flagged");
+assert(/munten-script/.test(tamper({ coins: 1e15, peak: 1e15, adminSetAt: 5, cheatAt: 9, cheatSum: 1e15 })), "a script mark still counts after an owner edit");
+assert(/munten-script/.test(tamper({ coins: 1000, peak: 1000, cheatAt: Date.now(), cheatSum: 1e15 })), "the mark of 7.1.0+ is flagged");
+assert.strictEqual(tamper({ coins: 1e15, peak: 1e15, unlimited: 1, cheatAt: 5 }), "", "unlimited wins over a mark");
 
 const ctx = { globalThis: null, Date, Number, Object, String, Math };
 ctx.globalThis = ctx; vm.createContext(ctx);

@@ -95,7 +95,7 @@ One screen with a list of options (Arcade, School, Stadion, Boerderij, Schaken a
 4. Click **Load unpacked** and pick the unzipped folder (the one with `manifest.json`).
 5. Open Smartschool and reload the page.
 
-Note: this source includes the theme wallpapers (see `NOTICE.md` for their sources and the open licence questions), but not the sound effects or any Firebase keys. The league only works with your own Firebase project (see below). The Edge Add-ons version has everything.
+Note: this source includes the theme wallpapers (see `NOTICE.md` for their sources and the open licence questions), but not the sound effects, the Arcade card pictures or any Firebase keys. The league only works with your own Firebase project (see below). The Edge Add-ons version has everything.
 
 ### Privacy
 

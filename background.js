@@ -89,6 +89,15 @@ var RTDB_BASE = self.sscFirebaseConfig.databaseURL.replace(/\/+$/, "");
 var RTDB_KEY_FORBIDDEN = /[.$#\[\]\/\\\u0000-\u001f\u007f]/;
 var ID_RX = /^[A-Za-z0-9_-]{1,80}$/;
 
+/** A stored class as the admin board shows it. Older versions sometimes saved a whole top-bar text ("Doneer <name> Profielinstellingen")
+    as the class: only a class code in it is kept, otherwise it counts as no class (the student's next sync stores the right one). */
+function tidyClass(n) {
+  n = typeof n === "string" ? n.trim().slice(0, 40) : "";
+  if (n.length <= 16 && !/\s\S+\s/.test(n)) return n;
+  var m = n.match(/\b\d\s*[A-Za-z]{1,2}\s*-\s*[A-Za-z]{2,6}\b/);
+  return m ? m[0].replace(/\s+/g, "").toUpperCase() : "";
+}
+
 function validClassName(className) {
   return typeof className === "string" && !!className && className.length <= 40 && !RTDB_KEY_FORBIDDEN.test(className);
 }
@@ -129,6 +138,7 @@ var API_KEY = self.sscFirebaseConfig.apiKey;
 var authCache = null;
 var authPending = null;
 var authRetryAt = 0;
+var authLastError = "";   // why the last sign-in failed (a Google error code such as TOO_MANY_ATTEMPTS_TRY_LATER, or "Failed to fetch"), shown by the forum
 
 function authFrom(d) {
   return {
@@ -195,6 +205,7 @@ function authToken(force) {
     })
     .then(function (auth) {
       authCache = auth;
+      authLastError = "";
       var payload = {};
       payload[AUTH_KEY] = auth;
       chrome.storage.local.set(payload);
@@ -202,6 +213,7 @@ function authToken(force) {
     })
     .catch(function (e) {
       console.warn("[SSC] Firebase-aanmelding mislukt (" + e.message + "). Staat 'Anonymous' aan onder Authentication → Sign-in method?");
+      authLastError = String((e && e.message) || "").replace(/[^A-Za-z0-9 _:.\-]/g, "").slice(0, 60);
       authRetryAt = Date.now() + 5 * 60 * 1000;
       return null;
     })
@@ -212,12 +224,31 @@ function authToken(force) {
   return authPending;
 }
 
+/** For something the user just asked for (post, vote): a sign-in that failed a moment ago (5 minute pause) is tried again once, now. */
+function authForAction() {
+  return authToken().then(function (auth) { return auth || authToken(true); });
+}
+
 function rtdbUrl(path, auth) {
   return RTDB_BASE + "/" + path.map(encodeURIComponent).join("/") + ".json" +
     (auth && auth.idToken ? "?auth=" + encodeURIComponent(auth.idToken) : "");
 }
 
+/**
+ * The admin board asks for the whole economies list from three places at once (class list, student list, overview). One shared download,
+ * kept for 8 seconds; a write to economies clears it, and `fresh` skips it (the refresh buttons). Failures are never kept.
+ */
+var econCache = null;
+function economiesNow(fresh) {
+  if (!fresh && econCache && Date.now() - econCache.at < 8000) return econCache.p;
+  var p = rtdbRequest("GET", ["economies"]), mine = { at: Date.now(), p: p };
+  econCache = mine;
+  p.then(function (res) { if (!res.ok && econCache === mine) econCache = null; }, function () { if (econCache === mine) econCache = null; });
+  return p;
+}
+
 function rtdbRequest(method, path, body) {
+  if (method !== "GET" && path[0] === "economies") econCache = null;
   return authToken().then(function (auth) {
     return rtdbFetch(method, path, body, auth).then(function (res) {
       // 401: the token expired or was revoked, or an earlier sign-in failed and we asked without one. Sign in again once and retry
@@ -593,7 +624,7 @@ var STATE_KINDS = {
 STATE_KINDS.economy = {
   node: "economies",
   required: "updatedAt",
-  numbers: ["coins", "peak", "barn", "toys", "fert", "updatedAt", "adminSetAt", "unlimited", "credit"],
+  numbers: ["coins", "peak", "barn", "toys", "fert", "updatedAt", "adminSetAt", "unlimited", "credit", "cheatAt", "cheatSum"],
   // authUid: the anonymous Firebase account that owns the balance; only that account (or an admin) may change it (see database.rules.json).
   // cls / name: the student's class and display name, so the admin board can list every class (not only the league classes).
   strings: { authUid: /^[A-Za-z0-9_-]{0,64}$/, cls: /^[^.$#\[\]\/\u0000-\u001f]{0,40}$/, name: /^[^\u0000-\u001f]{0,40}$/ },
@@ -683,14 +714,15 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
  */
 chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   if (!msg || msg.type !== "ssc:economyList") return;
-  rtdbRequest("GET", ["economies"]).then(function (res) {
+  economiesNow(msg.fresh === true).then(function (res) {
     if (!res.ok) return { ok: false, error: "http", status: res.status };
     var out = {}, data = res.data && typeof res.data === "object" ? res.data : {};
     Object.keys(data).slice(0, 5000).forEach(function (id) {
       var v = data[id];
       if (!STATE_USER_RX.test(id) || !v || typeof v !== "object") return;
       out[id] = { coins: Number(v.coins) || 0, peak: Number(v.peak) || 0, unlimited: v.unlimited ? 1 : 0, updatedAt: Number(v.updatedAt) || 0,
-        cls: typeof v.cls === "string" ? v.cls.slice(0, 40) : "", name: typeof v.name === "string" ? v.name.slice(0, 40) : "" };
+        adminSetAt: Number(v.adminSetAt) || 0, cheatAt: Number(v.cheatAt) || 0, cheatSum: Number(v.cheatSum) || 0,
+        cls: tidyClass(v.cls), name: typeof v.name === "string" ? v.name.slice(0, 40) : "" };
     });
     return { ok: true, items: out };
   }).then(sendResponse, function () { sendResponse({ ok: false, error: "network" }); });
@@ -707,7 +739,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     var u = rtdbUrl(["leagues"], auth);
     return fetch(u + (u.indexOf("?") < 0 ? "?" : "&") + "shallow=true").then(function (r) { return r.ok ? r.json() : null; });
   }).catch(function () { return null; });
-  Promise.all([rtdbRequest("GET", ["economies"]), leagues]).then(function (r) {
+  Promise.all([economiesNow(msg.fresh === true), leagues]).then(function (r) {
     if (!r[0].ok) return { ok: false, error: "http", status: r[0].status };
     var byClass = {}, eco = r[0].data && typeof r[0].data === "object" ? r[0].data : {};
     function add(name) {
@@ -717,10 +749,140 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     }
     // other schools (and students on an older version) send no class: one group "Klas onbekend", so the owner can still reach every balance
     var total = 0, withCls = 0;
-    Object.keys(eco).forEach(function (id) { var v = eco[id]; if (!v || typeof v !== "object") return; total++; if (add(v.cls)) withCls++; var k = add(v.cls) || add("Klas onbekend"); if (k) k.students++; });
+    Object.keys(eco).forEach(function (id) { var v = eco[id]; if (!v || typeof v !== "object") return; total++; var c = tidyClass(v.cls); if (add(c)) withCls++; var k = add(c) || add("Klas onbekend"); if (k) k.students++; });
     Object.keys(r[1] && typeof r[1] === "object" ? r[1] : {}).forEach(function (name) { var k = add(name); if (k) k.league = true; });
     // counts for the admin's status line: how many balances exist, how many carry a class
     return { ok: true, classes: Object.keys(byClass).map(function (k) { return byClass[k]; }), total: total, withCls: withCls };
+  }).then(sendResponse, function () { sendResponse({ ok: false, error: "network" }); });
+  return true;
+});
+
+/*
+ * Install counter for the owner's admin board. Once a day (and after an update) every install writes
+ * installs/{anonymous Firebase id} = { first, last, v }: the time it was first counted, the time it was last seen and the extension
+ * version. Nothing else: no Smartschool id, no name, no class, no school. Only an admin can read the list (database.rules.json).
+ * The switch "Meetellen in de gebruikersteller" (sscSettings.usageCount === false) stops it and removes the record.
+ */
+var INSTALL_KEY = "sscInstallPing";
+var INSTALL_VERSION = (chrome.runtime.getManifest ? chrome.runtime.getManifest().version : "") || "?";
+var installBusy = false, installAgain = false;
+/** Read-change-write of the stored ping state, so two overlapping pings never overwrite each other's fields. */
+function installState(fn) {
+  chrome.storage.local.get(INSTALL_KEY, function (r) {
+    var cur = (r && r[INSTALL_KEY]) || {}, o = {};
+    fn(cur);
+    o[INSTALL_KEY] = cur;
+    chrome.storage.local.set(o);
+  });
+}
+function installPing() {
+  if (installBusy) { installAgain = true; return; }
+  installBusy = true;
+  chrome.storage.local.get(["sscSettings", INSTALL_KEY], function (r) {
+    var off = !!(r && r.sscSettings && r.sscSettings.usageCount === false), st = (r && r[INSTALL_KEY]) || {};
+    var today = new Date().toISOString().slice(0, 10), job;
+    if (off) {
+      job = !st.uid ? null : rtdbRequest("DELETE", ["installs", st.uid]).then(function (res) {
+        if (!res.ok) return;
+        installState(function (cur) {
+          var keep = { first: cur.first, freshAt: cur.freshAt };
+          Object.keys(cur).forEach(function (k) { delete cur[k]; });
+          if (keep.first) cur.first = keep.first;
+          if (keep.freshAt) cur.freshAt = keep.freshAt;
+        });
+      });
+    } else if ((st.day !== today || st.v !== INSTALL_VERSION || (st.freshAt && !st.freshSent)) && !(st.retryAt > Date.now())) {
+      job = authToken().then(function (auth) {
+        if (!auth) return;
+        // "fresh": Edge said this was a real install (not an update), at freshAt. Only those count as new in the admin board.
+        var fresh = !!st.freshAt, first = Number(st.freshAt) || Number(st.first) || Date.now();
+        var rec = { first: first, last: Date.now(), v: INSTALL_VERSION };
+        if (fresh) rec.fresh = true;
+        return rtdbRequest("PUT", ["installs", auth.uid], rec).then(function (res) {
+          installState(function (cur) {
+            cur.first = first; cur.uid = auth.uid;
+            if (res.ok) { cur.day = today; cur.v = INSTALL_VERSION; cur.freshSent = fresh; delete cur.retryAt; }
+            // refused (the installs rules are not in Firebase yet) or no network: ask again in 6 hours, not at every wake-up of the service worker
+            else cur.retryAt = Date.now() + 6 * 36e5;
+          });
+        });
+      });
+    }
+    Promise.resolve(job).catch(function () {}).then(function () {
+      installBusy = false;
+      if (installAgain) { installAgain = false; installPing(); }
+    });
+  });
+}
+if (chrome.runtime.onInstalled) chrome.runtime.onInstalled.addListener(function (d) {
+  if (!d || d.reason !== "install") { installPing(); return; }
+  installState(function (cur) { if (!cur.freshAt) { cur.freshAt = Date.now(); cur.freshSent = false; } });
+  installPing();
+});
+if (chrome.runtime.onStartup) chrome.runtime.onStartup.addListener(installPing);
+if (chrome.storage.onChanged) chrome.storage.onChanged.addListener(function (ch, area) { if (area === "local" && ch.sscSettings) installPing(); });
+installPing();   // a service worker that woke up for anything else also counts the day (cheap: one local read when already sent today)
+
+/** The numbers of the admin overview from the raw records. Pure, so tests/admin-stats.js can check it. */
+function adminStatsFrom(installs, eco, now) {
+  var day = 864e5, d0 = new Date(now); d0.setHours(0, 0, 0, 0);
+  var today0 = d0.getTime(), out = { at: now, installs: null, users: null };
+  if (installs) {
+    var ins = { total: 0, today: 0, week: 0, month: 0, newToday: 0, newWeek: 0, perDay: [], versions: {} };
+    for (var i = 0; i < 14; i++) ins.perDay.push(0);
+    Object.keys(installs).forEach(function (id) {
+      var v = installs[id];
+      if (!v || typeof v !== "object") return;
+      var first = Number(v.first) || 0, last = Number(v.last) || 0;
+      ins.total++;
+      if (last >= today0) ins.today++;
+      if (last >= now - 7 * day) ins.week++;
+      if (last >= now - 30 * day) ins.month++;
+      // only a fresh install (Edge's onInstalled reason "install", recorded as fresh: true) is new; an existing install that was counted for the first time is not
+      var fresh = v.fresh === true;
+      if (fresh && first >= today0) ins.newToday++;
+      if (fresh && first >= now - 7 * day) ins.newWeek++;
+      var ago = Math.floor((today0 + day - 1 - first) / day);   // 0 = today
+      if (fresh && first > 0 && ago >= 0 && ago < 14) ins.perDay[13 - ago]++;
+      var ver = typeof v.v === "string" && /^[\d.]{1,16}$/.test(v.v) ? v.v : "?";
+      ins.versions[ver] = (ins.versions[ver] || 0) + 1;
+    });
+    out.installs = ins;
+  }
+  var us = { total: 0, today: 0, week: 0, withCls: 0, classes: 0, cheat: 0 }, cls = {};
+  Object.keys(eco || {}).forEach(function (id) {
+    var v = eco[id];
+    if (!v || typeof v !== "object") return;
+    var at = Number(v.updatedAt) || 0;
+    us.total++;
+    if (at >= today0) us.today++;
+    if (at >= now - 7 * day) us.week++;
+    var c = tidyClass(v.cls);
+    if (c) { us.withCls++; cls[c] = 1; }
+    if (Number(v.cheatAt) > 0 && !v.unlimited) us.cheat++;
+  });
+  us.classes = Object.keys(cls).length;
+  out.users = us;
+  return out;
+}
+
+/* Admin: the live overview (installs, students, classes, forum). Installs and economies are admin-only in the rules. */
+chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
+  if (!msg || msg.type !== "ssc:adminStats") return;
+  function shallow(path) {
+    return authToken().then(function (auth) {
+      var u = rtdbUrl(path, auth);
+      return fetch(u + (u.indexOf("?") < 0 ? "?" : "&") + "shallow=true").then(function (r) { return r.ok ? r.json() : null; });
+    }).catch(function () { return null; });
+  }
+  function size(o) { return o && typeof o === "object" ? Object.keys(o).length : 0; }
+  Promise.all([rtdbRequest("GET", ["installs"]), economiesNow(msg.fresh === true), shallow(["leagues"]), shallow(["forum", "levels"]), shallow(["forum", "themes"])]).then(function (r) {
+    if (!r[1].ok) return { ok: false, error: "http", status: r[1].status };
+    var st = adminStatsFrom(r[0].ok ? (r[0].data && typeof r[0].data === "object" ? r[0].data : {}) : null, r[1].data && typeof r[1].data === "object" ? r[1].data : {}, Date.now());
+    st.ok = true;
+    st.installsError = r[0].ok ? "" : "http " + r[0].status;
+    st.leagues = size(r[2]); st.levels = size(r[3]); st.themes = size(r[4]);
+    return st;
   }).then(sendResponse, function () { sendResponse({ ok: false, error: "network" }); });
   return true;
 });
@@ -871,25 +1033,25 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
 var FORUM_ID_RX = /^[-A-Za-z0-9_]{1,40}$/;
 var FORUM_HEX_RX = /^#[0-9a-fA-F]{6}$/;
 var FORUM_IMG_RX = /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/;
-var FORUM_TOKEN_RX = /^([sdbtpoCSBUNFWhK])(\d{1,3}),(\d)$/;
+var FORUM_TOKEN_RX = /^([sdbtpoCSBUNFWhKmuqgyaeXL])(\d{1,3}),(\d)$/;
 var FORUM_COLORS = ["bg", "card", "text", "accent", "border"];
 
 function forumTwe(c) {
   return /(^|[^a-z])twe([^a-z]|$)/i.test(String(c || ""));
 }
 
-/** A level as the JSON text we store ({ v: 2 or 3, o: "s12,0;b20,1;...", p }), or null when anything in it is not allowed. Same rules as hub-geometry.js parseObjects. */
+/** A level as the JSON text we store ({ v: 2, 3 or 4, o: "s12,0;b20,1;...", p }), or null when anything in it is not allowed. Same rules as hub-geometry.js parseObjects. */
 function forumCleanLevel(raw) {
   var d;
   try { d = JSON.parse(raw); } catch (e) { return null; }
-  if (!d || (d.v !== 2 && d.v !== 3) || typeof d.o !== "string" || d.o.length < 4 || d.o.length > 14000) return null;
+  if (!d || (d.v !== 2 && d.v !== 3 && d.v !== 4) || typeof d.o !== "string" || d.o.length < 4 || d.o.length > 14000) return null;
   var parts = d.o.split(";");
   if (parts.length > 1500) return null;
   var out = [], seen = {};
   for (var i = 0; i < parts.length; i++) {
     var m = FORUM_TOKEN_RX.exec(parts[i]);
     if (!m) return null;
-    var column = m[1] === "t" || "CSBUNFW".indexOf(m[1]) !== -1, key = m[1] === "K" ? m[2] + "K" : m[2] + "," + m[3];
+    var column = m[1] === "t" || "CSBUNFWXL".indexOf(m[1]) !== -1, key = m[1] === "K" ? m[2] + "K" : m[2] + "," + m[3];
     if (+m[2] >= 400 || (m[1] === "K" ? +m[3] >= 6 : column ? +m[3] !== 9 : +m[3] >= 9)) return null;
     if (seen[key]) continue;
     seen[key] = 1;
@@ -897,8 +1059,8 @@ function forumCleanLevel(raw) {
   }
   var p = Math.floor(Number(d.p));
   var o = out.join(";");
-  // v3 only when it uses half blocks or colour triggers, so older extension versions keep reading plain levels
-  return JSON.stringify({ v: /(^|;)[hK]/.test(o) ? 3 : 2, o: o, p: p >= 0 && p < 6 ? p : 0 });
+  // the lowest version that holds it (v4: the 7.1.1 parts, v3: half blocks or colour triggers), so older extension versions keep reading plain levels
+  return JSON.stringify({ v: /(^|;)[mugqyaeXL]/.test(o) ? 4 : /(^|;)[hK]/.test(o) ? 3 : 2, o: o, p: p >= 0 && p < 6 ? p : 0 });
 }
 
 function forumFail(res) {
@@ -968,8 +1130,8 @@ function forumPost(m) {
     rec.approved = false;
     rec.hasImage = !!m.image;
   }
-  return authToken().then(function (auth) {
-    if (!auth) return { ok: false, error: "network" };
+  return authForAction().then(function (auth) {
+    if (!auth) return { ok: false, error: "network", detail: authLastError };
     rec.authUid = auth.uid;
     return rtdbRequest("POST", ["forum", kind], rec).then(function (res) {
       if (!res.ok) return forumFail(res);
@@ -993,8 +1155,8 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   if (msg.type === "ssc:forumList" && kindOk) job = forumList(kind);
   else if (msg.type === "ssc:forumPost" && kindOk) job = forumPost(msg);
   else if (msg.type === "ssc:forumVote" && kindOk && idOk && (msg.v === 1 || msg.v === -1 || msg.v === 0)) {
-    job = authToken().then(function (auth) {
-      if (!auth) return { ok: false, error: "network" };
+    job = authForAction().then(function (auth) {
+      if (!auth) return { ok: false, error: "network", detail: authLastError };
       var path = ["forum", "votes", kind, id, auth.uid];
       return (msg.v === 0 ? rtdbRequest("DELETE", path) : rtdbRequest("PUT", path, msg.v)).then(function (res) { return res.ok ? { ok: true } : forumFail(res); });
     });
@@ -1024,7 +1186,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
  * same isolated world as the manifest's content scripts. Only these files;
  * anything else in the message is refused.
  */
-var INJECTABLE = ["fifa-card.js", "backdrop.js", "cutscene.js", "tunnel.js", "cutscene-styles.js", "league.js", "team.js", "ti84.js", "widget-games.js", "widget-3d.js", "widgets.js", "widget-system.js", "hub-games.js", "hub-geometry.js", "hub-poker.js", "arcade-art.js", "hub-arcade3.js", "vendor/three.min.js", "arcade-models.js", "hub-arcade3d.js", "puzzles/kit.js", "puzzles/words.js", "puzzles/wordle.js", "hub.js", "farm/assets/atlas.js", "farm/assets/masks.js", "farm/data.js", "farm/css.js", "farm/game.js", "hub-farm.js", "chess-engine.js", "chess-bot.js", "hub-chess.js", "welcome.js", "settings-window.js", "admin.js", "announce.js", "forum.js"];
+var INJECTABLE = ["fifa-card.js", "backdrop.js", "cutscene.js", "tunnel.js", "cutscene-styles.js", "league.js", "team.js", "ti84.js", "widget-games.js", "widget-3d.js", "widgets.js", "widget-system.js", "hub-games.js", "hub-geometry.js", "hub-poker.js", "arcade-art.js", "hub-arcade3.js", "vendor/three.min.js", "arcade-models.js", "hub-arcade3d.js", "world-models.js", "hub-world.js", "puzzles/kit.js", "puzzles/words.js", "puzzles/wordle.js", "hub.js", "farm/assets/atlas.js", "farm/assets/masks.js", "farm/data.js", "farm/css.js", "farm/game.js", "hub-farm.js", "chess-engine.js", "chess-bot.js", "hub-chess.js", "welcome.js", "settings-window.js", "admin.js", "announce.js", "forum.js"];
 
 chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   if (!msg || msg.type !== "ssc:inject") return;

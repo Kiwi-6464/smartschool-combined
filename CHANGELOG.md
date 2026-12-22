@@ -1,5 +1,13 @@
 # Changelog
 
+## 7.1.7
+- Cube Dash-editor: nieuwe onderdelen (kleine spikes, roze en blauwe orbs, snelheidsportalen, versiering), kant-en-klare stukken en een willekeurig level dat altijd haalbaar is
+- Forum: zie wat er in een level zit, filter op moeilijkheid en maak met Remix je eigen versie van een level
+- Cube Dash beweegt vloeiender en start zonder schok; volledig scherm vult nu echt het scherm
+- Oversteek: het eindscherm komt nu altijd, ook als je tikt terwijl je nog springt
+- Privacy: nieuwe schakelaar "Meetellen in de gebruikersteller" onder Instellingen > Privacy
+- De broncode op GitHub bevat de geluiden en de afbeeldingen van de spelkaarten niet; de Arcade tekent dan zelf een kaart
+
 ## 7.0.0
 - Cube Dash: achter de levelkeuze zie je nu het level zelf, het begin zoals je het ziet als je op Spelen klikt (bij Zwaartekracht de rode portal, de spike en de blauwe portal), in de kleuren en achtergrond van dat level, met de kubus klaar aan de start
 - Cube Dash: de levelkaart en de knoppen staan bovenaan, zodat het level eronder goed zichtbaar is

@@ -122,6 +122,19 @@
           }
         }
       }
+    },
+    "installs": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
+      "$uid": {
+        ".write": "auth != null && $uid === auth.uid",
+        ".validate": "newData.hasChildren(['first', 'last', 'v']) && newData.child('first').isNumber() && newData.child('last').isNumber() && newData.child('last').val() <= now + 60000 && newData.child('v').isString() && newData.child('v').val().length <= 16",
+        "fresh": {
+          ".validate": "newData.val() === true"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
     }
   }
 }

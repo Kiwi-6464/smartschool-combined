@@ -216,12 +216,12 @@
   function oversteek3d(stage, side, api) {
     if (!webgl()) return flat.oversteek(stage, side, api);
     if (side) side.hidden = true;
-    var g = O.newGame(), alive = true, last = 0, touch = null, overAt = 0, landT = 0, wasHop = false, shake = 0, deadT = 0, reportIn = -1, bits = [];
+    var g = O.newGame(), alive = true, last = 0, touch = null, overAt = 0, landT = 0, wasHop = false, shake = 0, deadT = 0, reportIn = -1, bits = [], dead = false;
     var sh = K.shell(stage, api, {
       id: "oversteek", title: "Oversteek", logo: "OVERSTEEK", perCoin: 10, sound: true, sub: "Hup over wegen, rivieren en sporen. Blijf niet staan: de rand achter je kruipt mee.",
       stats: ["Score"],
       keys: [[["↑", "W", "Spatie"], "vooruit (of tik)"], [["←", "→", "↓"], "opzij en terug (of veeg)"], [["P"], "pauze"]],
-      onStart: function () { clearRows(); g = O.newGame(); vz = null; shake = 0; deadT = 0; reportIn = -1; landT = 0; wasHop = false; },
+      onStart: function () { clearRows(); g = O.newGame(); vz = null; shake = 0; deadT = 0; reportIn = -1; landT = 0; wasHop = false; dead = false; },
       pads: [["left", "Links", function () { act("left"); }], ["up", "Vooruit", function () { act("up"); }], ["down", "Terug", function () { act("down"); }], ["right", "Rechts", function () { act("right"); }]],
     });
     function act(d) {
@@ -357,14 +357,15 @@
       var dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
       last = now;
       if (sh.state() === "run") {
-        if (!g.over) {
+        // also when a tap during a hop ended the game (O.move checks the landing): the death must still be played and reported
+        if (!g.over || !dead) {
           var steps = Math.ceil(dt / 0.01);
           for (var i = 0; i < steps && !g.over; i++) O.step(g, dt / steps);
           if (wasHop && g.hop <= 0 && !g.over) landT = 0.1;
           wasHop = g.hop > 0;
           sh.setStat(0, g.best);
           if (g.over) {
-            deadT = 0; reportIn = 0.8; shake = K.reduced ? 0 : 0.25;
+            dead = true; deadT = 0; reportIn = 0.8; shake = K.reduced ? 0 : 0.25;
             var px = g.x + 0.5 - 4.5;
             if (g.death === "water") { K.noise(0.5, 0.16, 900); K.tone(500, 0.3, "sine", 0.04, 150, 0.05); spray(16, px, -0.3, -g.row, ["#ffffff", "#cfeaff"], 3); }
             else if (g.death === "slow") K.tone(300, 0.5, "sawtooth", 0.04, 90);

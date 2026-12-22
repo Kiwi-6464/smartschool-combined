@@ -174,7 +174,9 @@
        s spike  d spike on the ceiling  b block  p pad  o orb      row 0..8 (0 = the ground)
        t pit  C cube  S ship  B ball  U gravity down  N gravity up  F fast  W slow      whole column, row is always 9
      v3 adds h (half block, the bottom half of a cell) and K (colour trigger for the whole column, its row is the palette index 0..5).
-     A level without h or K is still saved as v2, so older versions keep reading it.
+     v4 adds m (small spike), u (upper half block), q (pink pad: small jump), g (pink orb: small jump), y (blue orb: flips gravity),
+       a (arrow) and e (star) as decoration without collision, and the column portals X (very fast) and L (slow).
+     A level is saved with the lowest version that can hold it (v2, v3 or v4), so older versions keep reading what they understand.
      Everything that comes from the forum is untrusted: parseObjects only knows these letters and sizes, levelFromData builds the
      same level structure as the Builder and refuses levels that are too long or have (almost) no obstacles. */
   var PALS = [
@@ -190,8 +192,10 @@
   ];
   // levels made in the editor use only the first six colours, so older versions can still read them
   var EDIT_PALS = 6;
-  var PORTAL_CODE = { C: "cube", S: "ship", B: "ball", U: "g-", N: "g+", F: "fast", W: "slow" };
-  var TOKEN_RX = /^([sdbtpoCSBUNFWhK])(\d{1,3}),(\d)$/;
+  var PORTAL_CODE = { C: "cube", S: "ship", B: "ball", U: "g-", N: "g+", F: "fast", W: "slow", X: "xfast", L: "slowx" };
+  var TOKEN_RX = /^([sdbtpoCSBUNFWhKmuqgyaeXL])(\d{1,3}),(\d)$/;
+  /** The lowest format version that holds these objects (older extension versions skip a level they cannot read). */
+  function formatVersion(o) { return /(^|;)[mugqyaeXL]/.test(o) ? 4 : /(^|;)[hK]/.test(o) ? 3 : 2; }
   var MAX_COLS = 400, MAX_OBJ = 1500, START = 12, COLUMN_ROW = 9;
 
   /** "s12,0;b20,1" -> [{ c: "s", x: 12, y: 0 }, ...], or null when anything in it is not allowed. */
@@ -216,21 +220,27 @@
   }
 
   function levelFromData(d, title) {
-    var objs = d && (d.v === 2 || d.v === 3) ? parseObjects(d.o) : null;
+    var objs = d && (d.v === 2 || d.v === 3 || d.v === 4) ? parseObjects(d.o) : null;
     if (!objs) return null;
-    var blocks = [], halves = [], colors = [], spikes = [], pads = [], ports = [], rows = {}, pitCols = [], solid = 0, right = 0;
+    var blocks = [], halves = [], colors = [], spikes = [], pads = [], ports = [], decos = [], rows = {}, pitCols = [], solid = 0, right = 0;
     objs.forEach(function (o) {
       var x = o.x + START;
       if (o.x + 1 > right) right = o.x + 1;
       if (o.c === "s" || o.c === "d") spikes.push({ t: "spike", x: x, y: o.y, up: o.c === "s" });
+      else if (o.c === "m") spikes.push({ t: "spike", x: x, y: o.y, up: true, small: true });
       else if (o.c === "b") (rows[o.y] = rows[o.y] || []).push(x);
       else if (o.c === "h") halves.push({ t: "block", x: x, y: o.y, w: 1, h: 0.5, x1: x + 1, y1: o.y + 0.5, half: true });
+      else if (o.c === "u") halves.push({ t: "block", x: x, y: o.y + 0.5, w: 1, h: 0.5, x1: x + 1, y1: o.y + 1, half: true });
+      else if (o.c === "q") pads.push({ t: "pad", x: x, y: o.y, c: "pink" });
+      else if (o.c === "g") pads.push({ t: "orb", x: x, y: o.y, c: "pink" });
+      else if (o.c === "y") pads.push({ t: "orb", x: x, y: o.y, c: "blue" });
+      else if (o.c === "a" || o.c === "e") decos.push({ x: x, y: o.y, k: o.c });
       else if (o.c === "K") colors.push({ x: x, p: PALS[o.y] });
       else if (o.c === "t") pitCols.push(x);
       else if (o.c === "p") pads.push({ t: "pad", x: x, y: o.y });
       else if (o.c === "o") pads.push({ t: "orb", x: x, y: o.y });
       else ports.push({ t: "portal", x: x, k: PORTAL_CODE[o.c] });
-      if (!PORTAL_CODE[o.c] && o.c !== "K") solid++;
+      if (!PORTAL_CODE[o.c] && o.c !== "K" && o.c !== "a" && o.c !== "e") solid++;
     });
     if (solid < 3) return null;
     // a row of block cells becomes runs, and equal runs in the rows above each other become one tall block
@@ -254,11 +264,11 @@
     });
     function byX(a, b) { return a.x - b.x; }
     blocks = blocks.concat(halves);
-    blocks.sort(byX); colors.sort(byX); spikes.sort(byX); pads.sort(byX); ports.sort(byX);
+    blocks.sort(byX); colors.sort(byX); spikes.sort(byX); pads.sort(byX); ports.sort(byX); decos.sort(byX);
     var objsAll = blocks.concat(spikes, pits, pads, ports).sort(byX);
     return placePortals({ name: String(title || "Level").slice(0, 40), pal: PALS[Math.abs(Math.floor(Number(d.p)) || 0) % 6], speed: SPEED, reward: 0, custom: true,
       theme: [0, 1, 2, 3, 4, 0][Math.abs(Math.floor(Number(d.p)) || 0) % 6],
-      end: right + START + 8, objs: objsAll, blocks: blocks, spikes: spikes, pits: pits, pads: pads, portals: ports, colors: colors });
+      end: right + START + 8, objs: objsAll, blocks: blocks, spikes: spikes, pits: pits, pads: pads, portals: ports, colors: colors, decos: decos });
   }
 
   /**
@@ -305,12 +315,12 @@
     c.fillStyle = "rgba(255,255,255,.92)"; c.strokeStyle = p.line; c.lineWidth = 0.6;
     lv.blocks.forEach(function (b) { c.fillRect(b.x * sx, base - b.y1 * sy, Math.max(1.2, b.w * sx), b.h * sy); });
     lv.spikes.forEach(function (o) {
-      var x = o.x * sx, wd = Math.max(2.4, sx), top = o.up ? base - (o.y + 1) * sy : base - o.y * sy, bot = o.up ? base - o.y * sy : base - (o.y + 1) * sy;
+      var x = o.x * sx, wd = Math.max(2.4, sx), hS = o.small ? 0.5 : 1, top = o.up ? base - (o.y + hS) * sy : base - o.y * sy, bot = o.up ? base - o.y * sy : base - (o.y + 1) * sy;
       c.beginPath(); c.moveTo(x, bot); c.lineTo(x + wd / 2, top); c.lineTo(x + wd, bot); c.closePath(); c.fill();
     });
-    var pc = { cube: "#5dff8a", ship: "#ff62d6", ball: "#ff9a3d", "g-": "#4ab3ff", "g+": "#ffe14a", fast: "#ff4a4a", slow: "#aaaaaa" };
+    var pc = { cube: "#5dff8a", ship: "#ff62d6", ball: "#ff9a3d", "g-": "#4ab3ff", "g+": "#ffe14a", fast: "#ff4a4a", slow: "#aaaaaa", xfast: "#d8ff3a", slowx: "#8a6cff" };
     lv.portals.forEach(function (o) { c.fillStyle = pc[o.k] || "#fff"; c.fillRect(o.x * sx, 0, Math.max(1.4, sx * 0.6), base); });
-    lv.pads.forEach(function (o) { c.fillStyle = "#ffe14a"; c.fillRect(o.x * sx, base - (o.y + 0.5) * sy, Math.max(1.4, sx), sy * 0.4); });
+    lv.pads.forEach(function (o) { c.fillStyle = o.c === "pink" ? "#ff62d6" : o.c === "blue" ? "#4ab3ff" : "#ffe14a"; c.fillRect(o.x * sx, base - (o.y + 0.5) * sy, Math.max(1.4, sx), sy * 0.4); });
     return cv;
   }
 
@@ -329,6 +339,8 @@
     else if (k === "g-") { s.dir = -1; s.grounded = false; }
     else if (k === "g+") { s.dir = 1; s.grounded = false; }
     else if (k === "fast") s.speed = lv.speed * 1.243;
+    else if (k === "xfast") s.speed = lv.speed * 1.55;
+    else if (k === "slowx") s.speed = lv.speed * 0.807;
     else if (k === "slow") s.speed = lv.speed;
   }
 
@@ -376,12 +388,47 @@
     c.fillRect(-S2 * 0.2, S2 * 0.14, S2 * 0.4, S2 * 0.06);
   }
 
+  var DPR_MAX = 1.5;   // canvases render at most 1.5 px per CSS px: sharp, and about half the pixels of 2x to fill every frame
+  function beatAt(t) { return 0.5 + 0.5 * Math.cos(t * Math.PI * 2 * 2.1); }
+  /** How far from the left edge the camera keeps the player (as a share of the width): further ahead after a speed portal. */
+  function leadFor(st, lv) { return st.speed > lv.speed * 1.1 ? 0.21 : 0.27; }
+  /** The attempt counter: it hangs in the level itself and scrolls away, like a sign at the start. Not on the first attempt:
+   *  the picker's text lies over that same spot, and the first frame must match the picker exactly. */
+  function attemptSign(c, n, x, y, S) {
+    if (n <= 1) return;
+    c.save();
+    c.font = "900 " + Math.round(S * 0.85) + "px system-ui, sans-serif"; c.textAlign = "left";
+    c.fillStyle = "rgba(255,255,255,.9)"; c.shadowColor = "rgba(0,0,0,.35)"; c.shadowBlur = S * 0.12;
+    c.fillText("Poging " + n, x, y);
+    c.restore();
+  }
+  /** The player (cube, ship or ball) at shown.x/shown.y; sq is the landing squash (0 = none). */
+  function drawPlayer(c, shown, X, Y, S, sq) {
+    c.save();
+    c.translate(X(shown.x) + S / 2, Y(shown.y + 1) + S / 2);
+    if (shown.mode === "cube") {
+      c.translate(0, S / 2 * shown.dir); c.scale(1 + sq, 1 - sq); c.translate(0, -S / 2 * shown.dir);
+      c.rotate(shown.grounded ? Math.round(shown.rot / (Math.PI / 2)) * (Math.PI / 2) : shown.rot);
+      cubeShape(c, S, "#7dff1f");
+    } else if (shown.mode === "ship") {
+      c.rotate(-Math.atan2(shown.vy, shown.speed) * 0.8);
+      if (shown.dir === -1) c.scale(1, -1);
+      c.fillStyle = "#22e5ff"; c.strokeStyle = "#000"; c.lineWidth = S * 0.06; c.beginPath(); c.moveTo(-S * 0.5, S * 0.22); c.lineTo(S * 0.55, S * 0.05); c.lineTo(S * 0.3, -S * 0.15); c.lineTo(-S * 0.5, -S * 0.1); c.closePath(); c.fill(); c.stroke();
+      c.scale(0.55, 0.55); c.translate(S * 0.1, -S * 0.55); cubeShape(c, S, "#7dff1f");
+    } else {
+      c.rotate(shown.t * 9 * shown.dir);
+      c.fillStyle = "#7dff1f"; c.strokeStyle = "#000"; c.lineWidth = S * 0.06; c.beginPath(); c.arc(0, 0, S * 0.47, 0, 7); c.fill(); c.stroke(); c.strokeStyle = "#22e5ff"; c.lineWidth = S * 0.09; c.beginPath(); c.moveTo(-S * 0.4, 0); c.lineTo(S * 0.4, 0); c.moveTo(0, -S * 0.4); c.lineTo(0, S * 0.4); c.stroke();
+    }
+    c.restore();
+  }
+
   /** One frame of the level as the game shows it: backdrop, ground, ceiling, blocks, spikes, pads and portals.
    *  v = { lv, p (palette at camX), camX, camY, S (pixels per cell), cw, ch, t, beat, reduced, mid }; mid() runs between backdrop and level. */
   function paintLevel(ctx, v) {
     var lv = v.lv, p = v.p, camX = v.camX, camY = v.camY || 0, S = v.S, cw = v.cw, ch = v.ch, beat = v.beat, pulse = beat, reduced = v.reduced, shown = { t: v.t };
     function X(x) { return (x - camX) * S; }
     function Y(y) { return (10.4 - y + camY) * S; }
+    var topY = v.noCeil ? Math.min(0, Y(CEIL + 1)) : Y(CEIL + 1);   // where the backdrop pattern starts (the top edge when there is no ceiling)
     var g = ctx.createLinearGradient(0, 0, 0, ch);
     g.addColorStop(0, p.top); g.addColorStop(1, p.bot);
     ctx.fillStyle = g; ctx.fillRect(-40, -40, cw + 80, ch + 80);
@@ -390,7 +437,8 @@
     var TH = lv.theme != null ? lv.theme : 3, tt = shown.t;
     function tile(cellB, speed, f) {
       var cell = cellB * S, sx0 = -(((camX * speed * S) % cell) + cell) % cell, j0 = Math.floor(camX * speed / cellB);
-      for (var gx = sx0 - cell, a = j0 - 1; gx < cw + cell; gx += cell, a++) for (var gy = Y(CEIL + 1) - cell, b = 0; gy < ch + cell; gy += cell, b++) f(gx, gy, cell, a, b);
+      var up = Math.ceil((Y(CEIL + 1) - topY) / cell);
+      for (var gx = sx0 - cell, a = j0 - 1; gx < cw + cell; gx += cell, a++) for (var gy = Y(CEIL + 1) - cell * (1 + up), b = -up; gy < ch + cell; gy += cell, b++) f(gx, gy, cell, a, b);
     }
     if (TH === 0) {
       // big squares with a square inside, every other one a little lighter
@@ -413,7 +461,8 @@
       // a honeycomb, a few cells lit
       var hr2 = 1.6 * S, hw = hr2 * Math.sqrt(3), hx0 = -(((camX * 0.1 * S) % hw) + hw) % hw;
       ctx.lineWidth = Math.max(1, S * 0.05);
-      for (var row2 = -1, hy = Y(CEIL + 1); hy < ch + hr2; row2++, hy += hr2 * 1.5) for (var col2 = -1, hx2 = hx0 - hw + (row2 % 2 ? hw / 2 : 0); hx2 < cw + hw; col2++, hx2 += hw) {
+      var up2 = Math.ceil((Y(CEIL + 1) - topY) / (hr2 * 3)) * 2;
+      for (var row2 = -1 - up2, hy = Y(CEIL + 1) - up2 * hr2 * 1.5; hy < ch + hr2; row2++, hy += hr2 * 1.5) for (var col2 = -1, hx2 = hx0 - hw + (row2 % 2 ? hw / 2 : 0); hx2 < cw + hw; col2++, hx2 += hw) {
         ctx.beginPath();
         for (var q2 = 0; q2 < 6; q2++) { var an = Math.PI / 3 * q2 + Math.PI / 6; ctx.lineTo(hx2 + Math.cos(an) * hr2 * 0.94, hy + Math.sin(an) * hr2 * 0.94); }
         ctx.closePath();
@@ -493,7 +542,7 @@
       cur = q.x + q.w;
     });
     if (cur < gx1) ctx.fillRect(X(cur), Y(0), (gx1 - cur) * S, ch);
-    ctx.fillStyle = shade(p.ground, 1.1); ctx.fillRect(-40, -40, cw + 80, Y(CEIL) + 40);
+    if (!v.noCeil) { ctx.fillStyle = shade(p.ground, 1.1); ctx.fillRect(-40, -40, cw + 80, Y(CEIL) + 40); }
     ctx.strokeStyle = "rgba(255,255,255,.12)"; ctx.lineWidth = Math.max(1, S * 0.03);
     ctx.beginPath();
     for (var tx0 = Math.floor(gx0); tx0 < gx1; tx0++) {
@@ -507,8 +556,19 @@
     cur = gx0;
     pl.forEach(function (q) { if (q.x > cur) { ctx.moveTo(X(cur), Y(0)); ctx.lineTo(X(q.x), Y(0)); } cur = q.x + q.w; });
     if (cur < gx1) { ctx.moveTo(X(cur), Y(0)); ctx.lineTo(X(gx1), Y(0)); }
-    ctx.moveTo(0, Y(CEIL)); ctx.lineTo(cw, Y(CEIL));
+    if (!v.noCeil) { ctx.moveTo(0, Y(CEIL)); ctx.lineTo(cw, Y(CEIL)); }
     ctx.stroke(); ctx.restore();
+    // decorations: no collision, a soft glow in the level's colours
+    (lv.decos || []).forEach(function (q) {
+      if (q.x + 1 < gx0 || q.x > gx1) return;
+      var dx = X(q.x) + S / 2, dy = Y(q.y + 0.5);
+      ctx.save(); ctx.globalAlpha = 0.55 + 0.25 * beat; ctx.shadowColor = p.glow; ctx.shadowBlur = S * 0.35;
+      ctx.strokeStyle = p.line; ctx.fillStyle = rgba(p.glow, 0.35); ctx.lineWidth = Math.max(2, S * 0.08); ctx.lineJoin = "round";
+      ctx.beginPath();
+      if (q.k === "a") { ctx.moveTo(dx - S * 0.28, dy - S * 0.3); ctx.lineTo(dx + S * 0.12, dy); ctx.lineTo(dx - S * 0.28, dy + S * 0.3); ctx.moveTo(dx - S * 0.02, dy - S * 0.3); ctx.lineTo(dx + S * 0.38, dy); ctx.lineTo(dx - S * 0.02, dy + S * 0.3); ctx.stroke(); }
+      else { for (var st5 = 0; st5 < 10; st5++) { var ra = st5 % 2 ? S * 0.17 : S * 0.4, an5 = -Math.PI / 2 + st5 * Math.PI / 5; ctx.lineTo(dx + Math.cos(an5) * ra, dy + Math.sin(an5) * ra); } ctx.closePath(); ctx.fill(); ctx.stroke(); }
+      ctx.restore();
+    });
     var blockBody = shade(p.ground, 1.45);
     for (k = 0; k < lv.blocks.length; k++) {
       o = lv.blocks[k];
@@ -535,33 +595,34 @@
       o = lv.spikes[k];
       if (o.x + 1 < gx0) continue;
       if (o.x > gx1) break;
-      var sx0 = X(o.x), yb = o.up ? Y(o.y) : Y(o.y + 1), dirS = o.up ? -1 : 1;
-      ctx.beginPath(); ctx.moveTo(sx0 + S * 0.05, yb); ctx.lineTo(sx0 + S * 0.5, yb + dirS * S * 0.9); ctx.lineTo(sx0 + S * 0.95, yb); ctx.closePath();
-      var sg = ctx.createLinearGradient(0, yb, 0, yb + dirS * S * 0.9);
+      var sx0 = X(o.x), yb = o.up ? Y(o.y) : Y(o.y + 1), dirS = o.up ? -1 : 1, sH = o.small ? 0.45 : 0.9;
+      ctx.beginPath(); ctx.moveTo(sx0 + S * 0.05, yb); ctx.lineTo(sx0 + S * 0.5, yb + dirS * S * sH); ctx.lineTo(sx0 + S * 0.95, yb); ctx.closePath();
+      var sg = ctx.createLinearGradient(0, yb, 0, yb + dirS * S * sH);
       sg.addColorStop(0, "#05060c"); sg.addColorStop(1, shade(p.ground, 0.9));
       ctx.fillStyle = sg; ctx.fill();
       ctx.save(); ctx.shadowColor = p.glow; ctx.shadowBlur = S * 0.18;
       ctx.strokeStyle = p.line; ctx.lineWidth = Math.max(2, S * 0.07); ctx.lineJoin = "round"; ctx.stroke(); ctx.restore();
-      ctx.beginPath(); ctx.moveTo(sx0 + S * 0.3, yb - dirS * S * 0.02); ctx.lineTo(sx0 + S * 0.5, yb + dirS * S * 0.5); ctx.lineTo(sx0 + S * 0.7, yb - dirS * S * 0.02); ctx.closePath();
+      ctx.beginPath(); ctx.moveTo(sx0 + S * 0.3, yb - dirS * S * 0.02); ctx.lineTo(sx0 + S * 0.5, yb + dirS * S * sH * 0.55); ctx.lineTo(sx0 + S * 0.7, yb - dirS * S * 0.02); ctx.closePath();
       ctx.fillStyle = rgba(p.glow, 0.28); ctx.fill();
     }
     for (k = 0; k < lv.pads.length; k++) {
       o = lv.pads[k];
       if (o.x + 1 < gx0) continue;
       if (o.x > gx1) break;
-      ctx.save(); ctx.shadowColor = "#ffe14a"; ctx.shadowBlur = S * 0.45;
+      var jc = o.c === "pink" ? "#ff62d6" : o.c === "blue" ? "#4ab3ff" : "#ffe14a";
+      ctx.save(); ctx.shadowColor = jc; ctx.shadowBlur = S * 0.45;
       if (o.t === "pad") {
-        ctx.fillStyle = "#ffe14a"; ctx.beginPath(); ctx.moveTo(X(o.x) + S * 0.08, Y(o.y)); ctx.lineTo(X(o.x) + S * 0.92, Y(o.y)); ctx.lineTo(X(o.x) + S * 0.8, Y(o.y + 0.26)); ctx.lineTo(X(o.x) + S * 0.2, Y(o.y + 0.26)); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = jc; ctx.beginPath(); ctx.moveTo(X(o.x) + S * 0.08, Y(o.y)); ctx.lineTo(X(o.x) + S * 0.92, Y(o.y)); ctx.lineTo(X(o.x) + S * 0.8, Y(o.y + 0.26)); ctx.lineTo(X(o.x) + S * 0.2, Y(o.y + 0.26)); ctx.closePath(); ctx.fill();
         ctx.strokeStyle = "#fff"; ctx.lineWidth = S * 0.04; ctx.beginPath(); ctx.moveTo(X(o.x) + S * 0.3, Y(o.y + 0.5 + 0.1 * beat)); ctx.lineTo(X(o.x) + S * 0.5, Y(o.y + 0.7 + 0.1 * beat)); ctx.lineTo(X(o.x) + S * 0.7, Y(o.y + 0.5 + 0.1 * beat)); ctx.stroke();
       } else {
         rg = ctx.createRadialGradient(X(o.x) + S * 0.5, Y(o.y + 0.5), 0, X(o.x) + S * 0.5, Y(o.y + 0.5), S * 0.4);
-        rg.addColorStop(0, "rgba(255,240,150,.9)"); rg.addColorStop(1, "rgba(255,225,74,.15)");
+        rg.addColorStop(0, "rgba(255,255,255,.9)"); rg.addColorStop(1, rgba(jc, 0.15));
         ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(X(o.x) + S * 0.5, Y(o.y + 0.5), S * (0.3 + 0.04 * pulse), 0, 7); ctx.fill();
-        ctx.strokeStyle = "#ffe14a"; ctx.lineWidth = S * 0.08; ctx.stroke();
+        ctx.strokeStyle = jc; ctx.lineWidth = S * 0.08; ctx.stroke();
       }
       ctx.restore();
     }
-    var PCOL = { cube: "#5dff8a", ship: "#ff62d6", ball: "#ff9a3d", "g-": "#4ab3ff", "g+": "#ffe14a", fast: "#ff4a4a", slow: "#8a8a8a" };
+    var PCOL = { cube: "#5dff8a", ship: "#ff62d6", ball: "#ff9a3d", "g-": "#4ab3ff", "g+": "#ffe14a", fast: "#ff4a4a", slow: "#8a8a8a", xfast: "#d8ff3a", slowx: "#8a6cff" };
     for (k = 0; k < lv.portals.length; k++) {
       o = lv.portals[k];
       if (o.x + 1 < gx0) continue;
@@ -610,7 +671,7 @@
         var pyb = s.dir === 1 ? o.y : CEIL - 0.3 - o.y;
         if (s.y < pyb + 0.3 && s.y + 1 > pyb) {
           cur = i;
-          if (s.hit !== i) { s.hit = i; s.vy = s.dir * PAD_V; s.grounded = false; }
+          if (s.hit !== i) { s.hit = i; s.vy = s.dir * (o.c === "pink" ? PAD_V * 0.72 : PAD_V); s.grounded = false; }
         }
       } else if (s.y < o.y + 1.25 && s.y + 1 > o.y - 0.25) {
         cur = i;
@@ -618,8 +679,8 @@
           s.hit = i;
           s.buf = 0;
           s.used = true;
-          if (s.mode === "ball") { s.dir = -s.dir; s.vy = s.dir * 4; }
-          else s.vy = s.dir * ORB_V;
+          if (s.mode === "ball" || o.c === "blue") { s.dir = -s.dir; s.vy = s.dir * 4; }   // the blue orb flips gravity in every mode
+          else s.vy = s.dir * (o.c === "pink" ? ORB_V * 0.72 : ORB_V);
           s.grounded = false;
         }
       }
@@ -684,8 +745,8 @@
       o = lv.spikes[i];
       if (o.x > s.x + 1) break;
       if (o.x + 1 < s.x) continue;
-      var sy0 = o.up ? o.y : o.y + 0.5;
-      if (s.x + 0.8 > o.x + 0.3 && s.x + 0.2 < o.x + 0.7 && s.y + 0.85 > sy0 && s.y + 0.15 < sy0 + 0.5) return die(s, "spike");
+      var sh0 = o.small ? 0.28 : 0.5, sy0 = o.up ? o.y : o.y + 1 - sh0;   // a small spike only hurts its lower part
+      if (s.x + 0.8 > o.x + 0.3 && s.x + 0.2 < o.x + 0.7 && s.y + 0.85 > sy0 && s.y + 0.15 < sy0 + sh0) return die(s, "spike");
     }
 
     // looks: the cube turns while it is in the air
@@ -734,12 +795,21 @@
     }
   }
 
-  window.sscHubGames.geometryTest = { build: buildLevels, newState: newState, step: step, solve: solve, DT: DT, CEIL: CEIL, levelFromData: levelFromData, parseObjects: parseObjects, MAX_COLS: MAX_COLS, START: START, startAt: startAt, palAt: palAt, PALS: PALS };
+  window.sscHubGames.geometryTest = { formatVersion: formatVersion, build: buildLevels, newState: newState, step: step, solve: solve, DT: DT, CEIL: CEIL, levelFromData: levelFromData, parseObjects: parseObjects, MAX_COLS: MAX_COLS, START: START, startAt: startAt, palAt: palAt, PALS: PALS };
   window.sscHubGames.geometryFromData = levelFromData; // used by forum.js to play a level from the forum
   /** For the forum list: { canvas, seconds, objects } of a stored level, or null when it is not valid. */
   window.sscHubGames.geometryPreview = function (data, w, hgt) {
     var l = levelFromData(data, "");
-    return l ? { canvas: levelThumb(l, w, hgt), seconds: Math.round(l.end / SPEED), objects: l.blocks.length + l.spikes.length + l.pits.length + l.pads.length } : null;
+    if (!l) return null;
+    var ks = {}, feats = [];
+    l.portals.forEach(function (o) { ks[o.k] = 1; });
+    if (ks.ship) feats.push("Schip");
+    if (ks.ball) feats.push("Bal");
+    if (ks["g-"] || l.pads.some(function (o) { return o.c === "blue"; })) feats.push("Zwaartekracht");
+    if (ks.fast || ks.xfast) feats.push("Snel");
+    if (l.pads.length) feats.push("Pads & orbs");
+    if (l.colors.length) feats.push("Kleuren");
+    return { canvas: levelThumb(l, w, hgt), seconds: Math.round(l.end / SPEED), objects: l.blocks.length + l.spikes.length + l.pits.length + l.pads.length, feats: feats };
   };
 
   /* ====================================================================== */
@@ -777,6 +847,7 @@
     trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13", swipe: "M3 12c3-6 6-6 9 0s6 6 9 0",
     users: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20a6 6 0 0 1 12 0M16 5a3 3 0 0 1 0 6M18 14.5a6 6 0 0 1 3 5.5",
     star: "M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z",
+    full: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5", shrink: "M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5",
     coin: "M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18zM12 8v8", clock: "M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18zM12 7v5l3 2", x: "M6 6l12 12M18 6L6 18",
   };
   function ico(name, size) {
@@ -823,6 +894,7 @@
     ".cd { position: relative; flex: 1; min-height: max(540px, calc(100vh - 190px)); border-radius: 18px; overflow: hidden; background: #0b1230; color: #fff;",
     "  user-select: none; -webkit-user-select: none; font: 600 14px/1.3 system-ui, -apple-system, 'Segoe UI', sans-serif; }",
     ".cd *, .cd *::before, .cd *::after { box-sizing: border-box; }",
+    ".cd:fullscreen { border-radius: 0; width: 100vw; height: 100vh; min-height: 0; }",
     ".cd [hidden] { display: none !important; }",
     ".cd svg { display: block; flex: none; }",
     ".cd-scr { position: absolute; inset: 0; display: flex; flex-direction: column; }",
@@ -840,6 +912,7 @@
     "  transition: background-position .6s cubic-bezier(.2, .8, .2, 1);",
     "  background-image: linear-gradient(rgb(255 255 255 / .06) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / .06) 1px, transparent 1px); }",
     ".cd-sel { padding-bottom: clamp(48px, 11vh, 84px); }",
+    ".cd-sel .cd-bars, .cd-sel .cd-hint { text-shadow: 0 1px 3px rgb(0 0 0 / .7); }",
     // the picker sits at the top, so the lower part shows the level itself (the cover drawn on .cd-mcv)
     ".cd-sel .cd-mid { flex: 0 0 auto; padding-top: clamp(4px, 3%, 28px); } .cd-sel .cd-hint { margin-bottom: auto; }",
     ".cd-mcv { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }",
@@ -900,6 +973,9 @@
     ".cd-etop input { width: 180px; min-width: 0; } .cd-etop select option { color: #000; }",
     ".cd-sep { width: 1px; height: 26px; background: rgb(255 255 255 / .15); margin: 0 2px; }",
     ".cd-ecv { position: relative; flex: 1; min-height: 180px; cursor: crosshair; } .cd-ecv[data-pan='1'] { cursor: grab; }",
+    ".cd-mini { display: block; width: 100%; height: 30px; cursor: pointer; touch-action: none; box-shadow: 0 1px 0 rgb(255 255 255 / .1); }",
+    ".cd-desc { margin-top: 2px; max-width: none; color: rgb(255 255 255 / .85); }",
+    ".cd-items { max-height: 140px; overflow-y: auto; }",
     ".cd-emsg { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); max-width: calc(100% - 20px); padding: 7px 12px; border-radius: 10px;",
     "  background: rgb(5 8 25 / .85); font-size: 13px; pointer-events: none; } .cd-emsg[data-bad='1'] { color: #ff9aa5; } .cd-emsg:empty { display: none; }",
     ".cd-ebar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; padding: 8px; background: #10183a; box-shadow: 0 -1px 0 rgb(255 255 255 / .1); }",
@@ -958,7 +1034,20 @@
     sndBtn.setAttribute("aria-label", "Geluid aan of uit");
     sndBtn.title = "Geluid aan of uit";
     var buildBtn = ibtn("cd-b", "grid", "Level-editor openen", "Bouwen");
-    top.append(tabs, h("div", "cd-sp"), sndBtn, buildBtn);
+    // fullscreen: the whole game (picker, play and editor) fills the screen; Esc or the same button brings it back
+    var fsBtn = btn("cd-b cd-b--ico");
+    function paintFs() {
+      var on = document.fullscreenElement === root;
+      fsBtn.textContent = ""; fsBtn.appendChild(ico(on ? "shrink" : "full"));
+      fsBtn.setAttribute("aria-label", on ? "Volledig scherm sluiten" : "Volledig scherm"); fsBtn.title = fsBtn.getAttribute("aria-label");
+    }
+    fsBtn.addEventListener("click", function () {
+      try { if (document.fullscreenElement === root) document.exitFullscreen(); else root.requestFullscreen().catch(function () { /* blocked: stay windowed */ }); } catch (e) { /* no fullscreen here */ }
+    });
+    document.addEventListener("fullscreenchange", paintFs);
+    paintFs();
+    if (!document.fullscreenEnabled) fsBtn.hidden = true;
+    top.append(tabs, h("div", "cd-sp"), fsBtn, sndBtn, buildBtn);
     var mid = h("div", "cd-mid");
     var prevB = ibtn("cd-b cd-arrow", "left", "Vorig level"), nextB = ibtn("cd-b cd-arrow", "right", "Volgend level");
     var card = btn("cd-card");
@@ -975,41 +1064,25 @@
 
     /* Behind the level picker: the chosen level itself, its opening part as you see it right after "Spelen" (portals, spikes,
        blocks in the level's own colours and backdrop), panning slowly through it, with the cube waiting at the left. */
-    var mctx = menuCv.getContext("2d"), mLast = 0, mT = 0;
-    function coverX(l) {
-      if (l.coverX == null) {
-        var xs = [];
-        [l.spikes, l.blocks, l.portals, l.pads].forEach(function (a) { if (a && a.length) xs.push(a[0].x); });
-        l.coverX = Math.max(0, (xs.length ? Math.min.apply(null, xs) : 6) - 3.5);
-      }
-      return l.coverX;
-    }
-    function menuLoop(now) {
-      if (!alive) return;
-      requestAnimationFrame(menuLoop);
-      var dt = mLast ? Math.min(0.05, (now - mLast) / 1000) : 0;
-      mLast = now;
-      if (selScr.hidden || !selScr.isConnected) return;
-      var r = menuCv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1), W = Math.round(r.width * dpr), H = Math.round(r.height * dpr);
-      if (W < 10 || H < 10) return;
-      if (menuCv.width !== W || menuCv.height !== H) { menuCv.width = W; menuCv.height = H; }
-      if (!reducedMotion) mT += dt;
-      // the ground near the bottom, about five rows of level between it and the last line of the picker
-      var free = (hint.getBoundingClientRect().bottom - r.top) * dpr, groundY = H * 0.93;
-      var S = Math.max(H / 16, Math.min(H / 8, (groundY - free) / 5)), camY = groundY / S - 10.4;
-      var l = levels[sel], pan = reducedMotion ? 0 : (1 - Math.cos(mT * 0.35)) * 4, camX = coverX(l) + pan;
-      var beat = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.cos(mT * Math.PI * 2 * 2.1);
-      mctx.save();
-      paintLevel(mctx, { lv: l, p: palAt(l, camX + W / S / 2), camX: camX, camY: camY, S: S, cw: W, ch: H, t: mT, beat: beat, reduced: reducedMotion });
-      // the cube waiting at the start, then a light shade so the card and the buttons stay readable
-      mctx.translate((2.5 - pan) * S + S / 2, groundY - S / 2);
-      cubeShape(mctx, S, "#7dff1f");
-      mctx.restore();
-      mctx.fillStyle = "rgba(0,0,0,.22)"; mctx.fillRect(0, 0, W, H);
-    }
+    var mctx = menuCv.getContext("2d", { alpha: false });
     var reducedMotion = false;
     try { reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { /* fine */ }
-    requestAnimationFrame(menuLoop);
+    /* Behind the picker: a still of the exact first frame of the chosen level (same size, camera, colours, cube and "Poging 1"
+       as play() draws), so pressing Spelen starts the run without anything jumping. Drawn once per change, no loop. */
+    function paintMenu() {
+      if (selScr.hidden || !selScr.isConnected) return;
+      var r = menuCv.getBoundingClientRect();
+      if (r.width < 10 || r.height < 10) return;
+      var dpr = Math.min(DPR_MAX, window.devicePixelRatio || 1), W = Math.max(320, Math.round(r.width * dpr)), H = Math.max(180, Math.round(r.height * dpr));
+      if (menuCv.width !== W || menuCv.height !== H) { menuCv.width = W; menuCv.height = H; }
+      var l = levels[sel], st = startAt(l, 0), S = H / 12.4, camX = st.x - leadFor(st, l) * W / S;
+      function X(x) { return (x - camX) * S; }
+      function Y(y) { return (10.4 - y) * S; }
+      paintLevel(mctx, { lv: l, p: palAt(l, st.x), camX: camX, camY: 0, S: S, cw: W, ch: H, t: st.t, beat: beatAt(st.t), reduced: reducedMotion });
+      drawPlayer(mctx, st, X, Y, S, 0);
+    }
+    var menuRO = typeof ResizeObserver === "function" ? new ResizeObserver(function () { paintMenu(); }) : null;
+    if (menuRO) menuRO.observe(selScr); else window.addEventListener("resize", paintMenu);
 
     function barRow(label, v, prac) {
       var r = h("div", "cd-barrow"), b = h("div", "cd-bar" + (prac ? " cd-bar--p" : "")), i = h("i");
@@ -1046,6 +1119,7 @@
       levels.forEach(function (x, i) { var dd = h("i"); dd.setAttribute("data-on", i === sel ? "1" : "0"); dots.appendChild(dd); });
       sndBtn.textContent = "";
       sndBtn.appendChild(ico(save.sound ? "sound" : "mute"));
+      paintMenu();
     }
     function move(d) { sel = (sel + d + levels.length) % levels.length; paintSel(d); }
     prevB.addEventListener("click", function () { move(-1); });
@@ -1059,7 +1133,8 @@
 
     function openForum() {
       window.sscLoadModule("forum").then(function () {
-        window.sscForumOpen({ tab: "levels", onPlayLevel: function (d, t) { var l = levelFromData(d, t); if (l) play(l, "custom", false); }, onBuild: openEditor });
+        window.sscForumOpen({ tab: "levels", onPlayLevel: function (d, t) { var l = levelFromData(d, t); if (l) play(l, "custom", false); }, onBuild: openEditor,
+          onRemix: function (d, t) { remix(d, t); } });
       }, function () { hint.textContent = "Het forum kon niet laden. Herlaad de pagina."; });
     }
 
@@ -1068,6 +1143,7 @@
       selScr.hidden = name !== "sel";
       playScr.hidden = name !== "play";
       edScr.hidden = name !== "ed";
+      if (name === "sel") requestAnimationFrame(paintMenu);
       if (name !== "play") stopMusic();
       if (name === "ed") requestAnimationFrame(function () { paintGrid(); paintPane(); });
     }
@@ -1095,6 +1171,8 @@
     var particles = [], rings = [], shake = 0, deadTimer = 0, acc = 0, last = 0, camX = 0;
     var checkpoints = [], cpTimer = 0, paused = false, phase = "idle";
     var squash = 0, wasGround = true, camLead = 0.27, camY = 0, reduced = false;   // looks only: the physics never read these
+    var prev = { x: 0, y: 0, rot: 0, t: 0 };   // the state one physics step back, for drawing in between (smooth on every refresh rate)
+    function keepPrev() { prev.x = s.x; prev.y = s.y; prev.rot = s.rot; prev.t = s.t; }
     try { reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { /* fine */ }
 
     function paintHud() {
@@ -1116,6 +1194,7 @@
       else s = startAt(lv, startX);
       s.dead = false; s.why = ""; s.prev = false; held = false;
       deadTimer = 0; acc = 0; particles = []; rings = []; phase = "run"; cpTimer = 0; squash = 0; wasGround = true; camY = 0;
+      camLead = leadFor(s, lv); keepPrev();   // every run starts on the same frame (the picker shows it too)
       attempt++;
       if (kind === "main") save.attempts[sel] = (save.attempts[sel] || 0) + 1;
       if (save.sound && !paused) startMusic();
@@ -1303,6 +1382,7 @@
           var guard = 0;
           while (acc >= DT && guard++ < 12 && !s.dead && !s.won) {
             acc -= DT;
+            keepPrev();
             step(s, lv, held);
             if (practice) { cpTimer += DT; if (cpTimer > 2.5 && s.grounded && !s.dead) { cpTimer = 0; placeCheckpoint(); } }
           }
@@ -1353,7 +1433,7 @@
         rings = rings.filter(function (r) { r.t += dt; return r.t < 0.5; });
         if (shake > 0) shake = Math.max(0, shake - dt);
         squash *= Math.pow(0.0008, dt);                        // springs back in about a quarter second
-        var leadWant = s.speed > lv.speed * 1.1 ? 0.21 : 0.27;  // look further ahead after a speed portal
+        var leadWant = leadFor(s, lv);                          // look further ahead after a speed portal
         camLead += (leadWant - camLead) * Math.min(1, dt * 2.5);
       }
       draw();
@@ -1363,28 +1443,26 @@
 
     var cw = 0, ch = 0;
     function fit() {
-      var r = playScr.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+      var r = playScr.getBoundingClientRect(), dpr = Math.min(DPR_MAX, window.devicePixelRatio || 1);
       var w = Math.max(320, Math.round(r.width * dpr)), hh = Math.max(180, Math.round(r.height * dpr));
       if (w !== cw || hh !== ch) { cw = canvas.width = w; ch = canvas.height = hh; }
     }
 
     function draw() {
       fit();
-      var shown = s, p = palAt(lv, shown.x), S = ch / 12.4, px = camLead * cw;   // 12.4 rows tall: the whole corridor plus some ground, not zoomed in
+      var f = phase === "run" && !paused ? Math.min(1, acc / DT) : 1, shown = s;
+      if (f < 1) shown = { x: prev.x + (s.x - prev.x) * f, y: prev.y + (s.y - prev.y) * f, rot: prev.rot + (s.rot - prev.rot) * f, t: prev.t + (s.t - prev.t) * f,
+        mode: s.mode, dir: s.dir, grounded: s.grounded, vy: s.vy, speed: s.speed };
+      var p = palAt(lv, shown.x), S = ch / 12.4, px = camLead * cw;   // 12.4 rows tall: the whole corridor plus some ground, not zoomed in
       camX = shown.x - px / S;
       var ox = shake > 0 ? (Math.random() - 0.5) * shake * 40 : 0, oy = shake > 0 ? (Math.random() - 0.5) * shake * 40 : 0;
       ctx.save();
       ctx.translate(ox, oy);
       function X(x) { return (x - camX) * S; }
       function Y(y) { return (10.4 - y + camY) * S; }   // camY stays 0: the camera does not follow jumps
-      var beat = 0.5 + 0.5 * Math.cos(shown.t * Math.PI * 2 * 2.1), pulse = beat;
+      var beat = beatAt(shown.t);
       paintLevel(ctx, { lv: lv, p: p, camX: camX, camY: camY, S: S, cw: cw, ch: ch, t: shown.t, beat: beat, reduced: reduced, mid: function () {
-        // the attempt counter hangs in the level itself and scrolls away, like a sign at the start
-        ctx.save();
-        ctx.font = "900 " + Math.round(S * 0.85) + "px system-ui, sans-serif"; ctx.textAlign = "left";
-        ctx.fillStyle = "rgba(255,255,255,.9)"; ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = S * 0.12;
-        ctx.fillText("Poging " + attempt, X(startX + 3), Y(5.4));
-        ctx.restore();
+        attemptSign(ctx, attempt, X(startX + 3), Y(5.4), S);
       } });
       checkpoints.forEach(function (c) {
         ctx.fillStyle = "#7dffb2";
@@ -1410,25 +1488,7 @@
       });
       ctx.globalAlpha = 1;
 
-      if (phase !== "dead") {
-        ctx.save();
-        ctx.translate(X(shown.x) + S / 2, Y(shown.y + 1) + S / 2);
-        if (shown.mode === "cube") {
-          var sq = squash * 0.22;
-          ctx.translate(0, S / 2 * shown.dir); ctx.scale(1 + sq, 1 - sq); ctx.translate(0, -S / 2 * shown.dir);
-          ctx.rotate(shown.grounded ? Math.round(shown.rot / (Math.PI / 2)) * (Math.PI / 2) : shown.rot);
-          cubeShape(ctx, S, "#7dff1f");
-        } else if (shown.mode === "ship") {
-          ctx.rotate(-Math.atan2(shown.vy, shown.speed) * 0.8);
-          if (shown.dir === -1) ctx.scale(1, -1);
-          ctx.fillStyle = "#22e5ff"; ctx.strokeStyle = "#000"; ctx.lineWidth = S * 0.06; ctx.beginPath(); ctx.moveTo(-S * 0.5, S * 0.22); ctx.lineTo(S * 0.55, S * 0.05); ctx.lineTo(S * 0.3, -S * 0.15); ctx.lineTo(-S * 0.5, -S * 0.1); ctx.closePath(); ctx.fill(); ctx.stroke();
-          ctx.scale(0.55, 0.55); ctx.translate(S * 0.1, -S * 0.55); cubeShape(ctx, S, "#7dff1f");
-        } else {
-          ctx.rotate(shown.t * 9 * shown.dir);
-          ctx.fillStyle = "#7dff1f"; ctx.strokeStyle = "#000"; ctx.lineWidth = S * 0.06; ctx.beginPath(); ctx.arc(0, 0, S * 0.47, 0, 7); ctx.fill(); ctx.stroke(); ctx.strokeStyle = "#22e5ff"; ctx.lineWidth = S * 0.09; ctx.beginPath(); ctx.moveTo(-S * 0.4, 0); ctx.lineTo(S * 0.4, 0); ctx.moveTo(0, -S * 0.4); ctx.lineTo(0, S * 0.4); ctx.stroke();
-        }
-        ctx.restore();
-      }
+      if (phase !== "dead") drawPlayer(ctx, shown, X, Y, S, shown.mode === "cube" ? squash * 0.22 : 0);
       ctx.restore();
     }
 
@@ -1448,7 +1508,9 @@
     var checkB = ibtn("cd-b", "check", "Controleren of het haalbaar is", "Haalbaar?"), upB = ibtn("cd-b", "upload", "Uploaden naar het forum", "Uploaden");
     var testB = ibtn("cd-b cd-b--go", "play", "Testen vanaf de camera", "Testen");
     etop.append(eBack, nameIn, palSel, h("div", "cd-sp"), undoB, redoB, h("div", "cd-sep"), saveB, loadB, h("div", "cd-sep"), checkB, upB, testB);
-    var ecv = h("div", "cd-ecv"), ec = h("canvas"), emsgEl = h("div", "cd-emsg");
+    var ecv = h("div", "cd-ecv"), ec = h("canvas"), emsgEl = h("div", "cd-emsg"), mini = h("canvas", "cd-mini");
+    mini.setAttribute("aria-label", "Overzicht van het hele level: klik om erheen te gaan");
+    mini.title = "Overzicht: klik of sleep om naar een stuk van je level te gaan";
     ec.tabIndex = 0;
     ec.setAttribute("aria-label", "Raster van het level");
     ecv.append(ec, emsgEl);
@@ -1468,13 +1530,14 @@
     ebar.append(modes, pane, eside);
     var eov = h("div", "cd-ov");
     eov.hidden = true;
-    edScr.append(etop, ecv, ebar, eov);
+    edScr.append(etop, mini, ecv, ebar, eov);
     edScr.hidden = true;
     playScr.hidden = true;
     root.appendChild(edScr);
 
-    var PAGES = [["Blokken", ["b", "h"]], ["Spikes", ["s", "d", "t"]], ["Springen", ["p", "o"]], ["Stukken", ["@trap", "@spikes", "@pilaar", "@padsprong", "@brug"]],
-      ["Portalen", ["C", "S", "B", "U", "N", "F", "W"]], ["Kleuren", ["K0", "K1", "K2", "K3", "K4", "K5"]]];
+    var PAGES = [["Blokken", ["b", "h", "u"]], ["Spikes", ["s", "m", "d", "t"]], ["Springen", ["p", "q", "o", "g", "y"]],
+      ["Stukken", ["@trap", "@trapaf", "@pilaar", "@toren", "@spikes", "@spikeblok", "@padsprong", "@brug", "@put", "@orbs", "@tunnel", "@zigzag"]],
+      ["Portalen", ["C", "S", "B", "U", "N", "W", "F", "X", "L"]], ["Kleuren", ["K0", "K1", "K2", "K3", "K4", "K5"]], ["Versiering", ["a", "e"]]];
     /* Ready-made pieces: [column offset, row offset, object]; placed with the clicked cell as bottom left. */
     var PIECES = {
       "@trap": [[0, 0, "b"], [1, 0, "b"], [1, 1, "b"], [2, 0, "b"], [2, 1, "b"], [2, 2, "b"]],
@@ -1482,11 +1545,36 @@
       "@pilaar": [[0, 0, "b"], [0, 1, "b"], [0, 2, "b"]],
       "@padsprong": [[0, 0, "p"], [2, 0, "s"], [3, 0, "s"], [4, 0, "s"]],
       "@brug": [[0, 2, "h"], [1, 2, "h"], [2, 2, "h"], [3, 2, "h"], [1, 0, "s"], [2, 0, "s"]],
+      "@trapaf": [[0, 0, "b"], [0, 1, "b"], [0, 2, "b"], [1, 0, "b"], [1, 1, "b"], [2, 0, "b"]],
+      "@toren": [[0, 0, "b"], [1, 0, "b"], [0, 1, "b"], [1, 1, "b"], [0, 2, "b"], [1, 2, "b"], [0, 3, "m"], [1, 3, "m"]],
+      "@spikeblok": [[0, 0, "b"], [1, 0, "b"], [2, 0, "b"], [1, 1, "m"]],
+      "@put": [[0, 9, "t"], [1, 9, "t"], [2, 9, "t"], [-1, 0, "a"]],
+      "@orbs": [[0, 1, "o"], [3, 2, "o"], [6, 3, "o"], [1, 0, "s"], [2, 0, "s"], [4, 0, "s"], [5, 0, "s"]],
+      "@tunnel": [[0, 0, "b"], [1, 0, "b"], [2, 0, "b"], [3, 0, "b"], [4, 0, "b"], [5, 0, "b"], [0, 6, "b"], [1, 6, "b"], [2, 6, "b"], [3, 6, "b"], [4, 6, "b"], [5, 6, "b"],
+        [0, 7, "b"], [1, 7, "b"], [2, 7, "b"], [3, 7, "b"], [4, 7, "b"], [5, 7, "b"], [0, 8, "b"], [1, 8, "b"], [2, 8, "b"], [3, 8, "b"], [4, 8, "b"], [5, 8, "b"]],
+      "@zigzag": [[0, 0, "b"], [3, 1, "b"], [3, 0, "b"], [6, 2, "b"], [6, 1, "b"], [6, 0, "b"], [1, 0, "m"], [2, 0, "m"], [4, 0, "m"], [5, 0, "m"]],
     };
-    var PIECE_NAME = { "@trap": "Trap", "@spikes": "3 spikes", "@pilaar": "Pilaar", "@padsprong": "Pad-sprong", "@brug": "Brug" };
-    var ITEM_NAME = { b: "Blok", h: "Halve blok", s: "Spike", d: "Plafond", t: "Put", p: "Pad", o: "Orb", C: "Kubus", S: "Schip", B: "Bal", U: "Omlaag", N: "Omhoog", F: "Sneller", W: "Normaal" };
-    var PCOL = { C: "#5dff8a", S: "#ff62d6", B: "#ff9a3d", U: "#4ab3ff", N: "#ffe14a", F: "#ff4a4a", W: "#aaaaaa" };
+    var PIECE_NAME = { "@trap": "Trap op", "@trapaf": "Trap af", "@spikes": "3 spikes", "@pilaar": "Pilaar", "@padsprong": "Pad-sprong", "@brug": "Brug",
+      "@toren": "Toren", "@spikeblok": "Spikeblok", "@put": "Put + pijl", "@orbs": "Orb-ketting", "@tunnel": "Schip-tunnel", "@zigzag": "Zigzag" };
+    var ITEM_NAME = { b: "Blok", h: "Halve blok", u: "Plaat boven", s: "Spike", m: "Kleine spike", d: "Plafond", t: "Put", p: "Gele pad", q: "Roze pad",
+      o: "Gele orb", g: "Roze orb", y: "Blauwe orb", a: "Pijl", e: "Ster", C: "Kubus", S: "Schip", B: "Bal", U: "Omlaag", N: "Omhoog", F: "Sneller", W: "Normaal",
+      X: "Supersnel", L: "Trager" };
+    /* What each part does, shown under the toolbar so nobody has to guess. */
+    var ITEM_DESC = { b: "Een vast blok: je kunt erop landen, ertegen botsen is dood.", h: "Halve blok onderaan de cel: een laag opstapje.",
+      u: "Halve plaat bovenaan de cel: goed als plafond of om onderdoor te glijden.", s: "Spike: aanraken is dood.", m: "Kleine spike: half zo hoog, je springt er makkelijker over.",
+      d: "Spike aan het plafond (voor als de zwaartekracht omgedraaid is).", t: "Put: een gat in de grond over de hele kolom.",
+      p: "Gele pad: lanceert je hoog de lucht in.", q: "Roze pad: een kleine sprong.", o: "Gele orb: klik in de lucht om opnieuw te springen.",
+      g: "Roze orb: klik voor een kleine sprong.", y: "Blauwe orb: klik en de zwaartekracht draait om.", a: "Pijl: alleen versiering, wijst de weg.", e: "Ster: alleen versiering.",
+      C: "Kubus: springen met klikken.", S: "Schip: ingedrukt houden om te stijgen.", B: "Bal: klik om tussen vloer en plafond te wisselen.",
+      U: "Zwaartekracht omdraaien: je loopt op het plafond.", N: "Zwaartekracht terug normaal.", W: "Normale snelheid.", F: "Sneller (1,25×).", X: "Supersnel (1,55×).", L: "Trager (0,8×).",
+      "@trap": "Een trap van drie blokken omhoog.", "@trapaf": "Een trap naar beneden.", "@pilaar": "Een zuil van drie blokken.", "@toren": "Een brede toren met kleine spikes erop.",
+      "@spikes": "Drie spikes naast elkaar.", "@spikeblok": "Een lang blok met een kleine spike in het midden.", "@padsprong": "Een pad die je over drie spikes lanceert.",
+      "@brug": "Een brug van halve blokken boven twee spikes.", "@put": "Een put van drie breed, met een pijl ervoor.", "@orbs": "Drie gele orbs boven spikes: klik op het juiste moment.",
+      "@tunnel": "Vloer en plafond voor een schip-stuk (zet er een Schip-portaal voor).", "@zigzag": "Trapjes met kleine spikes ertussen." };
+    var PCOL = { C: "#5dff8a", S: "#ff62d6", B: "#ff9a3d", U: "#4ab3ff", N: "#ffe14a", F: "#ff4a4a", W: "#aaaaaa", X: "#d8ff3a", L: "#8a6cff" };
+    function isColumn(code) { return code === "t" || !!PORTAL_CODE[code]; }
     function itemName(c) { return c.charAt(0) === "K" ? "Kleur " + (+c.charAt(1) + 1) : c.charAt(0) === "@" ? PIECE_NAME[c] : ITEM_NAME[c]; }
+    ITEM_DESC.K = "de achtergrond en de grond krijgen vanaf deze kolom deze kleur.";
 
     function emsg(t, bad) { emsgEl.textContent = t; emsgEl.setAttribute("data-bad", bad ? "1" : "0"); }
     function count() { return Object.keys(draft.o).length + Object.keys(draft.k).length; }
@@ -1494,7 +1582,7 @@
       return Object.keys(draft.o).map(function (k) { return draft.o[k] + k; })
         .concat(Object.keys(draft.k).map(function (x) { return "K" + x + "," + draft.k[x]; })).join(";");
     }
-    function draftData() { var o = draftText(); return { v: /(^|;)[hK]/.test(o) ? 3 : 2, o: o, p: draft.p }; }
+    function draftData() { var o = draftText(); return { v: formatVersion(o), o: o, p: draft.p }; }
     function loadDraft(v) {
       draft.o = {}; draft.k = {};
       if (!v) return;
@@ -1521,17 +1609,33 @@
     /** One object in a cell of size C at (px, py) (top left). Shared by the grid and the toolbar icons. */
     function drawCell(c, code, px, py, C) {
       c.lineJoin = "round";
-      if (code === "b" || code === "h") {
-        var top = code === "h" ? py + C / 2 : py, hh = code === "h" ? C / 2 : C;
-        c.fillStyle = "#000"; c.fillRect(px, top, C, hh);
+      if (code === "b" || code === "h" || code === "u") {
+        var top = code === "h" ? py + C / 2 : py, hh = code === "b" ? C : C / 2;
+        c.fillStyle = "rgba(0,0,0,.62)"; c.fillRect(px, top, C, hh);
+        c.fillStyle = "rgba(255,255,255,.22)"; c.fillRect(px + 2, top + 2, C - 4, Math.max(1, C * 0.08));
         c.strokeStyle = "#fff"; c.lineWidth = Math.max(1.5, C * 0.07); c.strokeRect(px + 2, top + 2, C - 4, hh - 4);
-      } else if (code === "s" || code === "d") {
+        if (code === "b") { c.strokeStyle = "rgba(255,255,255,.35)"; c.lineWidth = 1; c.strokeRect(px + C * 0.25, py + C * 0.25, C * 0.5, C * 0.5); }
+      } else if (code === "s" || code === "d" || code === "m") {
+        var tip = code === "m" ? C * 0.5 : 3;
         c.beginPath();
-        if (code === "s") { c.moveTo(px + 3, py + C); c.lineTo(px + C / 2, py + 3); c.lineTo(px + C - 3, py + C); }
+        if (code !== "d") { c.moveTo(px + 3, py + C); c.lineTo(px + C / 2, py + tip); c.lineTo(px + C - 3, py + C); }
         else { c.moveTo(px + 3, py); c.lineTo(px + C / 2, py + C - 3); c.lineTo(px + C - 3, py); }
-        c.closePath(); c.fillStyle = "#000"; c.fill(); c.strokeStyle = "#fff"; c.lineWidth = Math.max(1.5, C * 0.07); c.stroke();
-      } else if (code === "p") { c.fillStyle = "#ffe14a"; c.fillRect(px + 3, py + C * 0.72, C - 6, C * 0.26); }
-      else if (code === "o") { c.strokeStyle = "#ffe14a"; c.lineWidth = Math.max(2, C * 0.1); c.beginPath(); c.arc(px + C / 2, py + C / 2, C * 0.3, 0, 7); c.stroke(); }
+        c.closePath(); c.fillStyle = "#05060c"; c.fill(); c.strokeStyle = "#fff"; c.lineWidth = Math.max(1.5, C * 0.07); c.stroke();
+      } else if (code === "p" || code === "q") {
+        c.fillStyle = code === "q" ? "#ff62d6" : "#ffe14a"; c.beginPath(); c.moveTo(px + 3, py + C); c.lineTo(px + C - 3, py + C); c.lineTo(px + C * 0.8, py + C * 0.7); c.lineTo(px + C * 0.2, py + C * 0.7); c.closePath(); c.fill();
+      } else if (code === "o" || code === "g" || code === "y") {
+        var oc = code === "g" ? "#ff62d6" : code === "y" ? "#4ab3ff" : "#ffe14a";
+        c.fillStyle = oc; c.globalAlpha *= 0.35; c.beginPath(); c.arc(px + C / 2, py + C / 2, C * 0.3, 0, 7); c.fill(); c.globalAlpha /= 0.35;
+        c.strokeStyle = oc; c.lineWidth = Math.max(2, C * 0.1); c.beginPath(); c.arc(px + C / 2, py + C / 2, C * 0.3, 0, 7); c.stroke();
+      } else if (code === "a") {
+        c.strokeStyle = "rgba(255,255,255,.85)"; c.lineWidth = Math.max(2, C * 0.09); c.beginPath();
+        c.moveTo(px + C * 0.22, py + C * 0.2); c.lineTo(px + C * 0.52, py + C / 2); c.lineTo(px + C * 0.22, py + C * 0.8);
+        c.moveTo(px + C * 0.48, py + C * 0.2); c.lineTo(px + C * 0.78, py + C / 2); c.lineTo(px + C * 0.48, py + C * 0.8); c.stroke();
+      } else if (code === "e") {
+        c.fillStyle = "rgba(255,255,255,.85)"; c.beginPath();
+        for (var si = 0; si < 10; si++) { var sr = si % 2 ? C * 0.16 : C * 0.38, sa = -Math.PI / 2 + si * Math.PI / 5; c.lineTo(px + C / 2 + Math.cos(sa) * sr, py + C / 2 + Math.sin(sa) * sr); }
+        c.closePath(); c.fill();
+      }
       else if (code === "t") { c.fillStyle = "#05060c"; c.fillRect(px, py + C * 0.3, C, C * 0.7); c.strokeStyle = "#ff4d6a"; c.lineWidth = 2; c.strokeRect(px + 1, py + C * 0.3, C - 2, C * 0.7 - 1); }
       else if (PCOL[code]) {
         c.strokeStyle = PCOL[code]; c.lineWidth = Math.max(2, C * 0.12);
@@ -1549,10 +1653,10 @@
       var c = cv.getContext("2d"), pal = PALS[draft.p] || PALS[0];
       c.fillStyle = pal.bot; c.beginPath(); c.roundRect ? c.roundRect(0, 0, 64, 64, 10) : c.rect(0, 0, 64, 64); c.fill();
       if (PIECES[code]) {
-        var ps = PIECES[code], w = 1, hh = 1;
-        ps.forEach(function (q) { w = Math.max(w, q[0] + 1); hh = Math.max(hh, q[1] + 1); });
-        var C = Math.floor(48 / Math.max(w, hh)), ox = (64 - C * w) / 2, oy = (64 + C * hh) / 2;
-        ps.forEach(function (q) { drawCell(c, q[2], ox + q[0] * C, oy - (q[1] + 1) * C, C); });
+        var ps = PIECES[code], w = 1, hh = 1, minX = 0;
+        ps.forEach(function (q) { minX = Math.min(minX, q[0]); w = Math.max(w, q[0] + 1 - minX); if (!isColumn(q[2])) hh = Math.max(hh, q[1] + 1); });
+        var C = Math.floor(48 / Math.max(w, hh)), ox = (64 - C * w) / 2 - minX * C, oy = (64 + C * hh) / 2;
+        ps.forEach(function (q) { if (isColumn(q[2])) { c.fillStyle = "#05060c"; c.fillRect(ox + q[0] * C, oy - 2, C, 6); } else drawCell(c, q[2], ox + q[0] * C, oy - (q[1] + 1) * C, C); });
       } else drawCell(c, code, 12, 12, 40);
       return cv;
     }
@@ -1569,6 +1673,7 @@
           var t = btn("cd-tab", pg[0]);
           t.setAttribute("role", "tab");
           t.setAttribute("aria-selected", i === page ? "true" : "false");
+          t.title = pg[0] + " (toets " + (i + 1) + ")";
           t.addEventListener("click", function () { page = i; if (pg[1].indexOf(tool) < 0) tool = pg[1][0]; paintPane(); });
           pages.appendChild(t);
         });
@@ -1581,7 +1686,7 @@
           b.addEventListener("click", function () { tool = code; paintPane(); });
           items.appendChild(b);
         });
-        pane.append(pages, items);
+        pane.append(pages, items, h("div", "cd-txt cd-desc", tool.charAt(0) === "K" ? itemName(tool) + ": " + ITEM_DESC.K : ITEM_DESC[tool] || ""));
       } else if (emode === "edit") {
         var wrap = h("div", "cd-epane2"), pad = h("div", "cd-pad");
         [null, ["up", 0, 1], null, ["left", -1, 0], "del", ["right", 1, 0], null, ["down", 0, -1], null].forEach(function (d) {
@@ -1646,7 +1751,7 @@
         else if (code) {
           c.fillStyle = PCOL[code]; c.globalAlpha = 0.22; c.fillRect(px + 2, base - ROWS * CELL, CELL - 4, ROWS * CELL); c.globalAlpha = 1;
           c.fillRect(px + CELL / 2 - 2, base - ROWS * CELL, 4, ROWS * CELL);
-          c.fillStyle = "#fff"; c.textAlign = "center"; c.fillText(ITEM_NAME[code], px + CELL / 2, base + CELL * 0.65); c.textAlign = "left";
+          c.fillStyle = "#fff"; c.textAlign = "center"; c.fillText(ITEM_NAME[code].slice(0, 7), px + CELL / 2, base + CELL * 0.65); c.textAlign = "left";
         }
         if (draft.k[col] !== undefined) {
           var kp = PALS[draft.k[col]];
@@ -1675,7 +1780,8 @@
           if (PIECES[tool] || !(tool === "t" || PORTAL_CODE[tool] || tool.charAt(0) === "K")) {
             if (!hover.ground && hover.row >= 0 && hover.row < ROWS) {
               (PIECES[tool] || [[0, 0, tool]]).forEach(function (q) {
-                if (hover.row + q[1] < ROWS) drawCell(c, q[2], XC(hover.x + q[0]), base - (hover.row + q[1] + 1) * CELL, CELL);
+                if (isColumn(q[2])) { c.fillStyle = "#05060c"; c.fillRect(XC(hover.x + q[0]), base, CELL, CELL); }
+                else if (hover.row + q[1] < ROWS) drawCell(c, q[2], XC(hover.x + q[0]), base - (hover.row + q[1] + 1) * CELL, CELL);
               });
             }
           } else { c.fillStyle = "#fff"; c.fillRect(XC(hover.x), base - ROWS * CELL, CELL, ROWS * CELL + (tool === "t" ? CELL : 0)); }
@@ -1708,7 +1814,39 @@
       });
       undoB.disabled = !undo.length;
       redoB.disabled = !redo.length;
+      paintMini(W);
     }
+    function miniCols() {
+      var right = 0;
+      Object.keys(draft.o).forEach(function (k) { right = Math.max(right, +k.split(",")[0] + 1); });
+      Object.keys(draft.k).forEach(function (x) { right = Math.max(right, +x + 1); });
+      return Math.max(80, right + 20, Math.ceil(camC + gW / CELL) + 4);
+    }
+    var gW = 600;
+    function paintMini(W) {
+      gW = W;
+      var dpr = Math.min(2, window.devicePixelRatio || 1), MH = 30;
+      if (mini.width !== Math.round(W * dpr) || mini.height !== Math.round(MH * dpr)) { mini.width = Math.round(W * dpr); mini.height = Math.round(MH * dpr); }
+      var c = mini.getContext("2d"), pal = PALS[draft.p] || PALS[0], cols = miniCols(), sx = W / cols, sy = (MH - 6) / ROWS;
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      c.fillStyle = "#0c1434"; c.fillRect(0, 0, W, MH);
+      c.fillStyle = pal.ground; c.fillRect(0, MH - 4, W, 4);
+      Object.keys(draft.o).forEach(function (k) {
+        var m = k.split(","), x = +m[0], y = +m[1], code = draft.o[k];
+        if (y === COLUMN_ROW) { c.fillStyle = code === "t" ? "#ff4d6a" : PCOL[code] || "#fff"; c.fillRect(x * sx, code === "t" ? MH - 4 : 0, Math.max(1, sx), code === "t" ? 4 : MH - 4); return; }
+        c.fillStyle = /[spoqgy]/.test(code) || code === "m" || code === "d" ? (/[oqgyp]/.test(code) ? "#ffe14a" : "#ff8a9a") : code === "a" || code === "e" ? "rgba(255,255,255,.35)" : "#fff";
+        c.fillRect(x * sx, MH - 4 - (y + 1) * sy, Math.max(1, sx), Math.max(1, sy));
+      });
+      var vx = camC * sx, vw = gW / CELL * sx;
+      c.strokeStyle = "#7dff1f"; c.lineWidth = 2; c.strokeRect(vx + 1, 1, vw - 2, MH - 2);
+      c.fillStyle = "rgba(125,255,31,.08)"; c.fillRect(vx, 0, vw, MH);
+    }
+    var miniDrag = false;
+    function miniJump(e) { var r = mini.getBoundingClientRect(); camTo((e.clientX - r.left) / r.width * miniCols() - gW / CELL / 2); }
+    mini.addEventListener("pointerdown", function (e) { miniDrag = true; try { mini.setPointerCapture(e.pointerId); } catch (err) { /* fine */ } miniJump(e); });
+    mini.addEventListener("pointermove", function (e) { if (miniDrag) miniJump(e); });
+    mini.addEventListener("pointerup", function () { miniDrag = false; });
+    mini.addEventListener("pointercancel", function () { miniDrag = false; });
     function cellAt(e) {
       var r = ec.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, base = gH - CELL;
       return { x: Math.floor(x / CELL + camC), row: Math.floor((base - y) / CELL), ground: y >= base };
@@ -1718,13 +1856,14 @@
       if (PIECES[tool]) {
         if (cell.ground || cell.row < 0) return false;
         var parts = PIECES[tool], free = 0;
+        function partKey(q) { return (cell.x + q[0]) + "," + (isColumn(q[2]) ? COLUMN_ROW : cell.row + q[1]); }
         for (var pi = 0; pi < parts.length; pi++) {
-          var px = cell.x + parts[pi][0], pr = cell.row + parts[pi][1];
-          if (px >= MAX_COLS || pr >= ROWS) { emsg("Dit stuk past hier niet.", true); return false; }
-          if (!draft.o[px + "," + pr]) free++;
+          var px = cell.x + parts[pi][0], pr = isColumn(parts[pi][2]) ? 0 : cell.row + parts[pi][1];
+          if (px < 0 || px >= MAX_COLS || pr >= ROWS) { emsg("Dit stuk past hier niet: zet het lager of verder naar rechts.", true); return false; }
+          if (!draft.o[partKey(parts[pi])]) free++;
         }
         if (count() + free > MAX_OBJ) { emsg("Maximaal " + MAX_OBJ + " onderdelen.", true); return false; }
-        parts.forEach(function (q) { draft.o[(cell.x + q[0]) + "," + (cell.row + q[1])] = q[2]; });
+        parts.forEach(function (q) { draft.o[partKey(q)] = q[2]; });
         return true;
       }
       if (tool.charAt(0) === "K") { if (draft.k[cell.x] === +tool.charAt(1)) return false; draft.k[cell.x] = +tool.charAt(1); return true; }
@@ -1850,7 +1989,7 @@
       if (!ctrl && !e.altKey) {
         var modeKey = { b: "build", v: "edit", x: "del" }[k.toLowerCase()];
         if (modeKey) { e.preventDefault(); emode = modeKey; selObj = null; paintPane(); paintGrid(); return; }
-        if (/^[1-6]$/.test(k) && emode === "build") { e.preventDefault(); page = +k - 1; tool = PAGES[page][1][0]; paintPane(); paintGrid(); return; }
+        if (/^[1-7]$/.test(k) && emode === "build") { e.preventDefault(); page = +k - 1; tool = PAGES[page][1][0]; paintPane(); paintGrid(); return; }
         if ((k === "q" || k === "e" || k === "Q" || k === "E") && emode === "build") {
           e.preventDefault();
           var list = PAGES[page][1], at = list.indexOf(tool);
@@ -1919,6 +2058,26 @@
       emsg("Opgeslagen als “" + nm + "”.");
     });
     var SAMPLE = "s6,0;s14,0;s15,0;b22,0;b23,0;s24,0;t32,9;t33,9;t34,9;h40,0;b42,0;b43,0;b43,1;b44,0;b44,1;b44,2;s46,0;s47,0;s48,0;K52,2;p58,0;s61,0;o66,1;s70,0;s71,0";
+    /** A random beginner level: ready-made pieces with 6 to 9 empty columns between them, a colour change halfway. */
+    function randomDraft() {
+      var o = {}, k = {}, x = 6, pick = ["@spikes", "@trap", "@pilaar", "@padsprong", "@brug", "@put", "@spikeblok", "@trapaf", "@zigzag", "@orbs"];
+      var singles = [["s"], ["m"], ["s", "s"], ["b"], ["h"]];
+      while (x < 110) {
+        if (Math.random() < 0.55) {
+          var pc = PIECES[pick[Math.floor(Math.random() * pick.length)]], w = 0;
+          pc.forEach(function (q) { o[(x + q[0]) + "," + (isColumn(q[2]) ? COLUMN_ROW : q[1])] = q[2]; w = Math.max(w, q[0] + 1); });
+          x += w;
+        } else {
+          singles[Math.floor(Math.random() * singles.length)].forEach(function (c) { o[x + ",0"] = c; x++; });
+        }
+        if (Math.random() < 0.25) o[(x + 3) + "," + (2 + Math.floor(Math.random() * 3))] = Math.random() < 0.5 ? "e" : "a";
+        x += 6 + Math.floor(Math.random() * 4);
+      }
+      var p = Math.floor(Math.random() * EDIT_PALS);
+      k[60] = (p + 1 + Math.floor(Math.random() * (EDIT_PALS - 1))) % EDIT_PALS;
+      var text = Object.keys(o).map(function (q) { return o[q] + q; }).concat(["K60," + k[60]]).join(";");
+      return { o: o, k: k, p: p, text: text };
+    }
     function loadInto(v) {
       pushUndo(); redo = [];
       loadDraft(v);
@@ -1957,6 +2116,16 @@
         loadInto({ o: o, k: k, p: draft.p, name: "Mijn eerste level" });
         emsg("Een voorbeeld staat klaar. Pas het aan of druk op Testen.");
       });
+      row("Willekeurig level", "een nieuw begin, altijd haalbaar", function () {
+        emsg("Een level bedenken… (de pagina staat even stil)");
+        setTimeout(function () {
+          for (var tries = 0; tries < 6; tries++) {
+            var v = randomDraft(), l = levelFromData({ v: 4, o: v.text, p: v.p }, "x");
+            if (l && solve(l).ok) { loadInto({ o: v.o, k: v.k, p: v.p, name: "" }); emsg("Een willekeurig level staat klaar: pas het aan, test het en geef het een naam."); return; }
+          }
+          emsg("Er lukte even geen level. Probeer nog eens.", true);
+        }, 40);
+      });
       row("Leeg level", "begin opnieuw", function () { loadInto({ o: {}, k: {}, p: draft.p, name: "" }); emsg("Leeg level. Met Ongedaan maken haal je het vorige terug."); });
       p.appendChild(list);
       var close = ibtn("cd-b", "x", "Sluiten", "Sluiten");
@@ -1964,9 +2133,19 @@
       p.appendChild(close);
       eov.appendChild(p);
     });
+    /** A forum level becomes your draft (the one you had stays one Ongedaan maken away). */
+    function remix(d, t) {
+      var objs = d ? parseObjects(d.o) : null;
+      if (!objs) return;
+      var o = {}, k = {};
+      objs.forEach(function (q) { if (q.c === "K") k[q.x] = q.y; else o[q.x + "," + q.y] = q.c; });
+      loadInto({ o: o, k: k, p: d.p, name: ("Remix " + String(t || "")).slice(0, 40) });
+      openEditor();
+      emsg("Remix van “" + String(t || "level") + "”: pas het aan en upload je eigen versie.");
+    }
     function openEditor() {
       show("ed");
-      emsg(count() ? count() + " onderdelen. Druk op Testen om te spelen vanaf de groene lijn." : "Kies onderaan een onderdeel en tik op het raster. Sneltoetsen: B bouwen, V bewerken, X wissen, 1-6 tabbladen, Q/E vorig/volgend onderdeel.");
+      emsg(count() ? count() + " onderdelen. Druk op Testen om te spelen vanaf de groene lijn." : "Kies onderaan een onderdeel en tik op het raster, of kies Laden > Willekeurig level. Sneltoetsen: B bouwen, V bewerken, X wissen, 1-7 tabbladen, Q/E vorig/volgend onderdeel.");
     }
     function onResize() { paintGrid(); }
     window.addEventListener("resize", onResize);
@@ -1987,6 +2166,9 @@
 
     api.onDispose(function () {
       alive = false;
+      if (menuRO) menuRO.disconnect(); else window.removeEventListener("resize", paintMenu);
+      document.removeEventListener("fullscreenchange", paintFs);
+      try { if (document.fullscreenElement === root) document.exitFullscreen(); } catch (e) { /* ignore */ }
       stopMusic();
       document.removeEventListener("keydown", onKey, true);
       document.removeEventListener("keyup", onKey, true);
@@ -1999,6 +2181,9 @@
     var pend = window.sscPendingLevel;           // set by the forum when it was opened from the Hub
     window.sscPendingLevel = null;
     if (pend) { var pl = levelFromData(pend.d, pend.t); if (pl) play(pl, "custom", false); }
+    var pendRemix = window.sscPendingRemix;     // a forum level to remix, when the forum was opened from the Hub
+    window.sscPendingRemix = null;
+    if (pendRemix) { window.sscPendingEditor = false; remix(pendRemix.d, pendRemix.t); }
     if (window.sscPendingEditor) { window.sscPendingEditor = false; openEditor(); }
     requestAnimationFrame(frame);
   }

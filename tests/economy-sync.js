@@ -23,7 +23,7 @@ function run(local, server, host) {
     db.economies.u1 = n; setTimeout(() => cb({ ok: true }), 0);
   } } };
   const make = new Function("chrome", "storageGet", "storageSet", "userKeySuffix", "document", "fmt", "window", "location",
-    slice + "; return { loadArcade: loadArcade, saveArcade: saveArcade, coinTake: coinTake, coinGive: coinGive, get: function () { return arcade; }, set: function (c) { arcade.coins = c; } };");
+    slice + "; return { loadArcade: loadArcade, saveArcade: saveArcade, coinTake: coinTake, coinGive: coinGive, giveFromOutside: giveFromOutside, get: function () { return arcade; }, set: function (c) { arcade.coins = c; } };");
   const api = make(chrome, (keys) => Promise.resolve(Object.fromEntries(keys.map((k) => [k, store[k]]))), (k, v) => { store[k] = v; }, () => Promise.resolve("u1"), document, (n) => String(n), { sscClassAccess: () => Promise.resolve({ className: "5D-TWE" }) }, { hostname: host || "x.smartschool.be" });
   api.gesture = (trusted) => { ["pointerdown", "keydown", "click"].forEach((t) => listeners[t]({ isTrusted: trusted })); };
   return { api, db };
@@ -111,5 +111,18 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await t.api.loadArcade(); await wait(30);
   assert.strictEqual(t.api.get().coins, 777, "the server balance is taken");
   assert(t.db.economies.u1.coins === 777 && t.db.economies.u1.cls === "5D-TWE", "the class is added, the coins stay");
+  // 8) the coin script (console call of window.sscHubEconomy.give) leaves a mark; normal payouts do not
+  t = run({ coins: 1000, peak: 1000, updatedAt: Date.now(), adminSetAt: 0 }, null);
+  await t.api.loadArcade(); await wait(20);
+  t.api.gesture(true);
+  assert.strictEqual(t.api.giveFromOutside(500), true, "a chess win is paid");
+  assert.strictEqual(t.api.get().cheatAt, 0, "and is not marked");
+  t.api.giveFromOutside(1e300 - 1500);
+  assert(t.api.get().cheatAt > 0 && t.api.get().cheatSum === 1e15, "the coin script is marked (sum capped at 1e15)");
+  await wait(400);
+  assert(t.db.economies.u1 && t.db.economies.u1.cheatAt > 0, "the mark reaches the database");
+  t.api.set(1000); const mark = t.api.get().cheatAt;
+  t.api.giveFromOutside(10);
+  assert.strictEqual(t.api.get().cheatAt, mark, "the first moment is kept");
   console.log("economy-sync: ok");
 })().catch((e) => { console.error(e); process.exit(1); });

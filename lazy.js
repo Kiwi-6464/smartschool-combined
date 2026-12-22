@@ -48,6 +48,12 @@
       files: ["settings-window.js"],
       ready: function () { return !!window.sscSettingsWindow; },
     },
+    // The Hub's home: one themed 3D planet per place (hub-world.js), its CC0 models in world-models.js.
+    world: {
+      needs: ["three"],
+      files: ["world-models.js", "hub-world.js"],
+      ready: function () { return !!window.sscHubWorld; },
+    },
     welcome: {
       files: ["welcome.js"],
       ready: function () { return !!window.sscWelcome; },
@@ -74,9 +80,14 @@
       ready: function () { var g = window.sscHubGames; return !!(g && g.dino && g.blocks && g.sweeper && g.fladder && g.oversteek); },
     },
     // Oversteek in 3D: three.js (vendor, MIT) plus the 3D views; the rules come from arcade3.
+    // three.js (vendor, MIT) on its own, so Oversteek 3D and the world share one copy
+    three: {
+      files: ["vendor/three.min.js"],
+      ready: function () { return !!window.THREE; },
+    },
     arcade3d: {
-      needs: ["arcade3"],
-      files: ["vendor/three.min.js", "arcade-models.js", "hub-arcade3d.js"],
+      needs: ["arcade3", "three"],
+      files: ["arcade-models.js", "hub-arcade3d.js"],
       ready: function () { var g = window.sscHubGames; return !!(g && g.oversteek && g.oversteek.is3d); },
     },
     // Forum for class 5D-TWE: levels for Cube Dash and complete themes, with votes; the owner approves themes.

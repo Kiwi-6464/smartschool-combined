@@ -1,6 +1,6 @@
 # Privacy policy: Smartschool Combined
 
-Last updated: 2026-11-28. DRAFT written from the extension's source code. This is not legal advice; have it checked before you rely on it.
+Last updated: 2026-12-22. DRAFT written from the extension's source code. This is not legal advice; have it checked before you rely on it.
 
 Smartschool Combined ("the extension") is an unofficial browser extension for Smartschool pages. It is not affiliated with or endorsed by Smartschool. Publisher: Iwert De Dijn. Contact: smartschool.combined@outlook.com
 
@@ -42,6 +42,7 @@ The extension reads your grades and agenda from the Smartschool page you are alr
    - **Farm** (`farms/{userId}`): your farm data (one text string, max 60 000 characters) and level.
    - **Pets, plants and farm** (`pets`, `pets2`, `plants`, `farms`): small records for the pet, plant and farm features, now also holding the anonymous Firebase id of the browser that owns the record (only that browser can change it; a record that has not been updated for 30 days can be claimed by another browser, for example after a reinstall).
    - **Messages from the owner** (`announcements/{id}`): a title, a text, a time and either "everyone" or a list of Smartschool user ids. The extension asks for these about every 20 seconds while a Smartschool tab is visible (and right away when you return to the tab), with your user id, and shows a popup for messages meant for you, including ones from the last 14 days you have not closed yet. Only the owner of the extension (an admin account in the database) can create or withdraw messages. When a message reaches your extension it writes the time it arrived under `announcementSeen/{id}/{userId}` (written once, only the owner can read these), so the owner can see who received it. Any signed-in user could technically write such a receipt, so it is a convenience, not proof.
+   - **User counter** (`installs/{anonymous Firebase id}`): once a day and after an update the extension stores the time it was first counted, the time it was last seen, the extension version and whether it was a new install. No Smartschool id, name, class or school. Only the owner (admin) can read the list. You can turn it off under Instellingen > Privacy ("Meetellen in de gebruikersteller"); the record is then removed.
 2. **Open-Meteo** (`geocoding-api.open-meteo.com`, `api.open-meteo.com`): only when you use the weather widget. The city you typed is sent to look up its coordinates and the weather. Nothing else is sent.
 3. **Links and wallpapers you choose yourself.** If you paste a wallpaper link, your browser loads it from that address.
 

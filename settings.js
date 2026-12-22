@@ -25,6 +25,7 @@
     backgroundOpacity: 0.25,
     glass: false,
     performanceMode: false,
+    usageCount: true,   // the anonymous install counter (background.js installPing); off removes the record
     pageZoom: 100,
     hideSelectors: "",
     customCss: "",

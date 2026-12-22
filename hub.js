@@ -206,7 +206,7 @@
    * adminSetAt always wins over this device, even when this device has a newer updatedAt; the
    * device echoes the value back and never raises it (the database rules enforce that).
    */
-  var arcade = { coins: START_COINS, best: {}, peak: START_COINS, barn: 0, toys: 0, fert: 0, updatedAt: 0, adminSetAt: 0, unlimited: 0 };
+  var arcade = { coins: START_COINS, best: {}, peak: START_COINS, barn: 0, toys: 0, fert: 0, updatedAt: 0, adminSetAt: 0, unlimited: 0, cheatAt: 0, cheatSum: 0 };
   var arcadeLoaded = null;
   var coinListeners = [];
   var economyUid = "";
@@ -225,6 +225,10 @@
     arcade.toys = num(v.toys, 0) & 7;
     arcade.fert = num(v.fert, 0);
     arcade.updatedAt = num(v.updatedAt, 0);
+    // the coin-script mark is never lost to an older copy; only the owner's admin board clears it (a newer adminSetAt)
+    var adminEdit = num(v.adminSetAt, 0) > arcade.adminSetAt;
+    arcade.cheatAt = adminEdit ? num(v.cheatAt, 0) : Math.max(arcade.cheatAt, num(v.cheatAt, 0));
+    arcade.cheatSum = adminEdit ? num(v.cheatSum, 0) : Math.max(arcade.cheatSum, num(v.cheatSum, 0));
     arcade.adminSetAt = num(v.adminSetAt, arcade.adminSetAt);
     arcade.unlimited = num(v.unlimited, 0) ? 1 : 0;   // only the owner's admin board sets this (the database rules refuse anyone else)
   }
@@ -257,6 +261,25 @@
     saveArcade();
     return true;
   }
+  /*
+   * window.sscHubEconomy.give is how the chess game, the grade guess and the home widgets pay: at most a few hundred thousand coins a
+   * minute. The coin script calls it from the console to fill a balance up to 1e300 at once. More than SCRIPT_GIVE coins through it in
+   * one minute marks the balance (cheatAt, cheatSum); the owner's admin board (Straffen) lists marked balances.
+   */
+  var SCRIPT_GIVE = 100000000, outsideGives = [];   // 100 million a minute: far above any honest payout through this door
+  function giveFromOutside(n) {
+    n = Math.floor(Number(n));
+    var now = Date.now();
+    outsideGives = outsideGives.filter(function (g) { return now - g.t < 60000; });
+    if (n > 0) outsideGives.push({ t: now, n: n });
+    var sum = outsideGives.reduce(function (s, g) { return s + g.n; }, 0);
+    if (!coinGive(n)) return false;
+    if (sum > SCRIPT_GIVE) {
+      if (!arcade.cheatAt) arcade.cheatAt = now;
+      arcade.cheatSum = Math.max(arcade.cheatSum, Math.min(sum, 1e15));
+    }
+    return true;
+  }
   function coinText(n) {
     return arcade.unlimited ? "∞" : fmt(n);
   }
@@ -284,7 +307,7 @@
     }
     sentWho = myClass + "|" + myName();
     return { coins: coins, peak: arcade.peak, barn: arcade.barn, toys: arcade.toys, fert: arcade.fert, updatedAt: arcade.updatedAt, adminSetAt: arcade.adminSetAt, unlimited: arcade.unlimited, credit: credit,
-      cls: myClass, name: myName() };
+      cheatAt: arcade.cheatAt, cheatSum: arcade.cheatSum, cls: myClass, name: myName() };
   }
   // The class and name go with the balance, so the owner's admin board can show every class. Cleaned to what the database accepts.
   var myClass = "", sentWho = null;
@@ -372,7 +395,7 @@
   }
 
   function snapshot() {
-    return { coins: arcade.coins, best: arcade.best, peak: arcade.peak, barn: arcade.barn, toys: arcade.toys, fert: arcade.fert, updatedAt: arcade.updatedAt, adminSetAt: arcade.adminSetAt, unlimited: arcade.unlimited };
+    return { coins: arcade.coins, best: arcade.best, peak: arcade.peak, barn: arcade.barn, toys: arcade.toys, fert: arcade.fert, updatedAt: arcade.updatedAt, adminSetAt: arcade.adminSetAt, unlimited: arcade.unlimited, cheatAt: arcade.cheatAt, cheatSum: arcade.cheatSum };
   }
 
   var lastAdminCheck = 0;
@@ -434,7 +457,7 @@
     },
     /** Adds coins. The farm never calls this: coins are won in the arcade and only spent on the farm. */
     give: function (n) {
-      coinGive(n);
+      giveFromOutside(n);
     },
     /** The Smartschool user the economy belongs to, and the per-user storage the farm game saves in. */
     uid: function () {
@@ -782,7 +805,77 @@
    * Chess then takes the small square and the calculator, when there, is the
    * wide bar at the bottom.
    */
+  var lastWorldPlace = null;
   function renderHome(access) {
+    renderList(access);
+  }
+
+  /** The planets (hub-world.js), full screen. Falls back to the list of islands when the module or WebGL is missing. */
+  function renderWorld(access) {
+    var box = h("div", "hub-world hub-view");
+    stageEl.appendChild(box);
+    var token = homeToken;
+    loadModule("world").then(function (ok) {
+      if (token !== homeToken || !isOpen() || view !== "home" || !box.isConnected) return;
+      var W = window.sscHubWorld;
+      if (!ok || !W || !W.supported()) {
+        box.remove();
+        renderList(access);
+        return;
+      }
+      root.setAttribute("data-world", "1");
+      viewDispose.push(function () { root.removeAttribute("data-world"); });
+      // one planet per island; the calculator is a small button top right (only for the class that has it)
+      var places = ISLANDS.filter(function (d) { return d.id !== "calc"; }).map(function (d) {
+        return { id: d.id, title: d.title, sub: d.id === "stadion" && !access.league ? "Je team en je kaarten." : d.sub, cover: chrome.runtime.getURL("assets/games/world-" + d.id + "-thumb.jpg") };
+      });
+      var w = W.mount(box, {
+        places: places,
+        from: lastWorldPlace,
+        onOpen: function (id) {
+          lastWorldPlace = id;
+          if (isOpen() && view === "home" && ACTIONS[id]) ACTIONS[id]();
+        },
+      });
+      viewDispose.push(w.dispose);
+      // top left: the greeting; top right: coins, forum and close (the Hub's header is hidden here)
+      var hello = h("span", "wl-hello");
+      hello.appendChild(h("b", null, greeting()));
+      hello.appendChild(h("span", null, " · Hub"));
+      w.corner.appendChild(hello);
+      var coins = h("span", "wl-coins", "…");
+      w.bar.appendChild(coins);
+      loadArcade().then(function () { coins.textContent = coinText(arcade.coins) + " munten"; });
+      if (forumBtn) {
+        var forum = btn(null, "Forum");
+        forum.type = "button";
+        forum.hidden = forumBtn.hidden;
+        forum.setAttribute("aria-label", forumBtn.getAttribute("aria-label") || "Forum");
+        forum.addEventListener("click", function () { forumBtn.click(); });
+        w.bar.appendChild(forum);
+        // the owner's check is async: follow the header button
+        var mo = typeof MutationObserver === "function" ? new MutationObserver(function () { forum.hidden = forumBtn.hidden; }) : null;
+        if (mo) { mo.observe(forumBtn, { attributes: true, attributeFilter: ["hidden"] }); viewDispose.push(function () { mo.disconnect(); }); }
+      }
+      if (access.calc && ACTIONS.calc) {
+        var calc = btn(null, "");
+        calc.setAttribute("aria-label", "Rekentoestel");
+        calc.title = "Rekentoestel";
+        calc.appendChild(icon('<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="8" y="6" width="8" height="3.5" rx="1" fill="currentColor"/><path d="M8.5 13h1M12 13h1M15 13h.5M8.5 16.5h1M12 16.5h1M15 16.5h.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'));
+        calc.addEventListener("click", function () { if (isOpen() && view === "home") ACTIONS.calc(); });
+        w.bar.appendChild(calc);
+      }
+      var shut = btn(null, "");
+      shut.type = "button";
+      shut.setAttribute("aria-label", "Sluiten");
+      shut.title = "Sluiten (Esc)";
+      shut.appendChild(icon(CLOSE));
+      shut.addEventListener("click", closeHub);
+      w.bar.appendChild(shut);
+    });
+  }
+
+  function renderList(access) {
     var grid = h("div", "hub-home hub-view");
     if (access.calc) grid.setAttribute("data-calc", "1");
     var metas = {};
@@ -1941,6 +2034,12 @@
     /* the wide chess card: size the render by height so it never leaves the card */
 
     /* islands grid */
+    ".hub-world { flex: 1; display: flex; min-height: 0; }",
+    // the world is the Hub's home and fills the whole screen; sub views get the normal shell back
+    ".hub[data-world] { overflow: hidden; } .hub[data-world] .hub-top, .hub[data-world] .hub-bg { display: none; }",
+    ".hub[data-world] .hub-shell { max-width: none; padding: 0; gap: 0; height: 100%; }",
+    ".hub[data-world] .wl { min-height: 100vh; min-height: 100dvh; border-radius: 0; }",
+    ".wl-hello b { font-weight: 800; } .wl-hello span { opacity: .7; font-weight: 600; }",
     ".hub-home { flex: 1; display: grid; gap: 20px; grid-template-columns: repeat(4, minmax(0, 1fr));",
     "  grid-template-rows: repeat(2, minmax(260px, 1fr)); grid-template-areas: 'arcade arcade school stadion' 'arcade arcade farm chess'; }",
     /* only when the calculator is allowed (set by hub.js): it becomes the wide bar underneath */
@@ -2090,7 +2189,10 @@
     "@media (max-width: 520px) { .arc-lobby { grid-template-columns: minmax(0, 1fr); } }",
 
     /* a game */
-    ".hg-full { display: flex; min-height: max(540px, calc(100vh - 190px)); }",
+    /* a full-stage game fills the Hub down to its bottom edge, whatever the window height (no guessed 100vh, no page scroll) */
+    ".hg-full { display: flex; flex: 1; min-height: 480px; }",
+    ".hub-shell:has(> .hub-stage .hg-full) { height: 100%; padding-bottom: 24px; }",
+    ".hg-full > * { min-height: 0 !important; }",
     ".hg-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; align-items: start; }",
     "@media (max-width: 860px) { .hg-layout { grid-template-columns: minmax(0, 1fr); } }",
     ".hg-panel { position: relative; border-radius: 26px; padding: 20px; background: linear-gradient(160deg, var(--hb-fill2), var(--hb-fill)), var(--hb-glass);",
@@ -2202,6 +2304,9 @@
     ".gc-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .5s cubic-bezier(.3, 1.5, .5, 1); }",
     ".gc-art--img svg { visibility: hidden; } .gc:hover .gc-img { transform: scale(1.04); }",
     /* square logos (svg): shown whole, on top of the drawn colour scene */
+    /* every card the same height: two lines of description at most, never under the play button */
+    ".gc-info { padding-right: 70px; } .gc-tag { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.4; min-height: 2.8em; }",
+    ".gc-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
     ".gc-img[src$='.svg'] { object-fit: contain; padding: 6px 0; } .gc-art--img:has(.gc-img[src$='.svg']) svg { visibility: visible; } .gc-art--img .gc-pzname { visibility: hidden; }",
   ].join("\n");
 

@@ -27,7 +27,7 @@
 
   var SSC_THEMES = {
   "911": {
-    "name": "911",
+    "name": "Porsche 911 GT3 RS",
     "css": {
       "--ssc-accent": "#e0e0e0",
       "--ssc-base00": "#141313",
@@ -70,7 +70,7 @@
     }
   },
   "birb": {
-    "name": "Zwarte duinen",
+    "name": "Zwart-wit duinen",
     "css": {
       "--ssc-accent": "#e0e0e0",
       "--ssc-base00": "#141313",
@@ -85,7 +85,7 @@
     }
   },
   "purple": {
-    "name": "Neon violet",
+    "name": "Violet licht",
     "css": {
       "--ssc-accent": "#7e76dc",
       "--ssc-base00": "#100f17",
@@ -100,7 +100,7 @@
     }
   },
   "fairyblue": {
-    "name": "Sprookjesblauw",
+    "name": "Effen lichtblauw",
     "css": {
       "--ssc-accent": "lch(90% 23 260)",
       "--ssc-base00": "lch(68% 23 260)",
@@ -114,7 +114,7 @@
     }
   },
   "boringwhite": {
-    "name": "Saai wit",
+    "name": "Effen wit",
     "css": {
       "--ssc-accent": "#6f6e6b",
       "--ssc-base00": "#ffffff",
@@ -128,7 +128,7 @@
     }
   },
   "japan": {
-    "name": "Esdoorn-Fuji",
+    "name": "Fuji en esdoorn",
     "css": {
       "--ssc-accent": "#da6c75",
       "--ssc-base00": "#151111",
@@ -157,7 +157,7 @@
     }
   },
   "mclaren": {
-    "name": "McLaren",
+    "name": "McLaren 720S",
     "css": {
       "--ssc-accent": "#e0e0e0",
       "--ssc-base00": "#141313",
@@ -186,7 +186,7 @@
     }
   },
   "luna": {
-    "name": "Maan",
+    "name": "De maan",
     "css": {
       "--ssc-accent": "#e0e0e0",
       "--ssc-base00": "#141313",
@@ -200,7 +200,7 @@
     }
   },
   "e30": {
-    "name": "E30",
+    "name": "Toyota Supra",
     "css": {
       "--ssc-accent": "#6c9ada",
       "--ssc-base00": "#101316",
@@ -214,7 +214,7 @@
     }
   },
   "monaco": {
-    "name": "Monaco",
+    "name": "Lamborghini Aventador",
     "css": {
       "--ssc-accent": "#daac6c",
       "--ssc-base00": "#17140f",
@@ -228,7 +228,7 @@
     }
   },
   "neonmclaren": {
-    "name": "Neon McLaren",
+    "name": "Koenigsegg Jesko",
     "css": {
       "--ssc-accent": "#e0e0e0",
       "--ssc-base00": "#141313",
@@ -243,7 +243,7 @@
     }
   },
   "gargantua": {
-    "name": "Gargantua",
+    "name": "Zwart gat",
     "css": {
       "--ssc-accent": "#da886c",
       "--ssc-base00": "#151211",
@@ -257,7 +257,7 @@
     }
   },
   "blueaesthetic": {
-    "name": "Blauwe esthetiek",
+    "name": "Windows-logo",
     "css": {
       "--ssc-accent": "#6cacda",
       "--ssc-base00": "#0d1419",
@@ -271,7 +271,7 @@
     }
   },
   "gta6": {
-    "name": "GTA VI",
+    "name": "GTA VI-logo",
     "css": {
       "--ssc-accent": "#da6cd1",
       "--ssc-base00": "#190d18",
@@ -285,7 +285,7 @@
     }
   },
   "lucia": {
-    "name": "Lucia",
+    "name": "GTA VI: Lucia",
     "css": {
       "--ssc-accent": "#6c9ada",
       "--ssc-base00": "#0f1218",
@@ -300,7 +300,7 @@
     }
   },
   "mbappe": {
-    "name": "EA FC 27",
+    "name": "EA FC 27 (Mbappé)",
     "css": {
       "--ssc-accent": "#83b3c3",
       "--ssc-base00": "#101516",
@@ -315,7 +315,7 @@
     }
   },
   "macos": {
-    "name": "macOS Monterey",
+    "name": "macOS donker",
     "css": {
       "--ssc-accent": "#e0e0e0",
       "--ssc-base00": "#141313",
@@ -357,7 +357,7 @@
     }
   },
   "helloworld": {
-    "name": "Hello World",
+    "name": "Hello world",
     "css": {
       "--ssc-accent": "#83a9c3",
       "--ssc-base00": "#121315",
@@ -371,7 +371,7 @@
     }
   },
   "snowmountains": {
-    "name": "Sneeuwbergen",
+    "name": "Rozerode bergtop",
     "css": {
       "--ssc-accent": "#da756c",
       "--ssc-base00": "#161110",
@@ -401,7 +401,7 @@
     }
   },
   "windows11abstract": {
-    "name": "Windows 11 abstract",
+    "name": "Windows 11 zand",
     "css": {
       "--ssc-accent": "#825a21",
       "--ssc-base00": "#e9e6e2",
@@ -416,7 +416,7 @@
     }
   },
   "applelogo": {
-    "name": "Apple Glow",
+    "name": "Apple-gloed",
     "css": {
       "--ssc-accent": "#224c87",
       "--ssc-base00": "#e0e5eb",
@@ -430,7 +430,7 @@
     }
   },
   "infinitypurple": {
-    "name": "Oneindig paars",
+    "name": "Paarse lus",
     "css": {
       "--ssc-accent": "#222a87",
       "--ssc-base00": "#e0e1eb",
@@ -445,7 +445,7 @@
     }
   },
   "pinkabstract": {
-    "name": "Roze abstract",
+    "name": "Roze vormen",
     "css": {
       "--ssc-accent": "#87223b",
       "--ssc-base00": "#eae1e3",
@@ -459,7 +459,7 @@
     }
   },
   "christmastree": {
-    "name": "Kerstboom",
+    "name": "Kerstboom onder noorderlicht",
     "css": {
       "--ssc-accent": "#6c9ada",
       "--ssc-base00": "#0d1219",
@@ -474,7 +474,7 @@
     }
   },
   "gameart1": {
-    "name": "Game-art Actie",
+    "name": "Fortnite: actie",
     "css": {
       "--ssc-accent": "#da9a6c",
       "--ssc-base00": "#19120d",
@@ -489,7 +489,7 @@
     }
   },
   "gameart2": {
-    "name": "Game-art Gek",
+    "name": "Fortnite: griezel",
     "css": {
       "--ssc-accent": "#da886c",
       "--ssc-base00": "#19100d",
@@ -503,7 +503,7 @@
     }
   },
   "gameart3": {
-    "name": "Game-art Winter",
+    "name": "Fortnite: winter",
     "css": {
       "--ssc-accent": "#6cacda",
       "--ssc-base00": "#0f1317",
@@ -518,7 +518,7 @@
     }
   },
   "white": {
-    "name": "Gebroken wit",
+    "name": "Witte berken",
     "css": {
       "--ssc-accent": "#4d5da2",
       "--ssc-base00": "#f5fefe",
@@ -532,7 +532,7 @@
     }
   },
   "stalker": {
-    "name": "Robijnrode eclips",
+    "name": "Rood New York",
     "css": {
       "--ssc-accent": "#da665e",
       "--ssc-text": "#fef6f4",
@@ -546,7 +546,7 @@
     }
   },
   "chocolate": {
-    "name": "Donkere mokka",
+    "name": "Donkere bloesem",
     "css": {
       "--ssc-accent": "#cdbcb4",
       "--ssc-base00": "#20181c",
@@ -560,7 +560,7 @@
     }
   },
   "fall": {
-    "name": "Sombere herfst",
+    "name": "Herfstbos",
     "css": {
       "--ssc-accent": "#f46908",
       "--ssc-base00": "#1d0a03",
@@ -574,7 +574,7 @@
     }
   },
   "winter": {
-    "name": "Arctisch blauw",
+    "name": "Besneeuwde rivier",
     "css": {
       "--ssc-accent": "#8aadb6",
       "--ssc-base00": "#071b2c",
@@ -588,7 +588,7 @@
     }
   },
   "matcha": {
-    "name": "Matchagroen",
+    "name": "Groene bladeren",
     "css": {
       "--ssc-accent": "#d1f8e7",
       "--ssc-base00": "#243926",
@@ -602,7 +602,7 @@
     }
   },
   "mountain": {
-    "name": "Stormtoppen",
+    "name": "Top boven de wolken",
     "css": {
       "--ssc-accent": "#f1f8ff",
       "--ssc-base00": "#090c10",
@@ -617,7 +617,7 @@
     }
   },
   "vax": {
-    "name": "Star Wars",
+    "name": "Star Wars AT-AT",
     "css": {
       "--ssc-accent": "#d6b7b0",
       "--ssc-text": "#ffffff",
@@ -632,7 +632,7 @@
     }
   },
   "sand": {
-    "name": "Sahara-oase",
+    "name": "Mojave-duin",
     "css": {
       "--ssc-accent": "#8a9fca",
       "--ssc-base00": "#2e2526",
@@ -646,7 +646,7 @@
     }
   },
   "galaxy": {
-    "name": "Neon sterrenstelsel",
+    "name": "Neonplaneet",
     "css": {
       "--ssc-accent": "#ed0ff1",
       "--ssc-base00": "#0c0227",
@@ -660,7 +660,7 @@
     }
   },
   "pink": {
-    "name": "Kersenmist",
+    "name": "Roze winter",
     "css": {
       "--ssc-accent": "#953366",
       "--ssc-base00": "#f7ccd5",
@@ -674,7 +674,7 @@
     }
   },
   "tech": {
-    "name": "Neon tech",
+    "name": "Neonstad",
     "css": {
       "--ssc-accent": "#ff39ff",
       "--ssc-base00": "#010003",
@@ -745,7 +745,7 @@
     }
   },
   "darkglass": {
-    "name": "Donker glas",
+    "name": "Blauwe golf",
     "css": {
       "--ssc-accent": "#667ff8",
       "--ssc-base00": "#010a2c",
@@ -759,7 +759,7 @@
     }
   },
   "lightglass": {
-    "name": "Licht glas",
+    "name": "Lichte golf",
     "css": {
       "--ssc-accent": "#2d5b66",
       "--ssc-base00": "#cdd8e4",
@@ -774,7 +774,7 @@
     }
   },
   "minecraft": {
-    "name": "Minecraft",
+    "name": "Minecraft-grot",
     "css": {
       "--ssc-accent": "#f7cb6d",
       "--ssc-base00": "#0c171b",
@@ -788,7 +788,7 @@
     }
   },
   "lost": {
-    "name": "Aan de rand",
+    "name": "Klif aan zee",
     "css": {
       "--ssc-accent": "#cc6a58",
       "--ssc-base00": "#10131d",
@@ -802,7 +802,7 @@
     }
   },
   "space": {
-    "name": "Heelal",
+    "name": "Melkweg",
     "css": {
       "--ssc-accent": "#a87dc1",
       "--ssc-base00": "#130f19",
@@ -816,7 +816,7 @@
     }
   },
   "night": {
-    "name": "Sterrennacht",
+    "name": "Kust bij nacht",
     "css": {
       "--ssc-accent": "#c4724b",
       "--ssc-base00": "#050709",
@@ -830,7 +830,7 @@
     }
   },
   "lake": {
-    "name": "Somber meer",
+    "name": "Meer bij zonsondergang",
     "css": {
       "--ssc-accent": "#69492b",
       "--ssc-base00": "#dacdb8",
@@ -845,7 +845,7 @@
     }
   },
   "nightlife": {
-    "name": "Nachtleven",
+    "name": "Japanse straat bij nacht",
     "css": {
       "--ssc-accent": "#e6654f",
       "--ssc-base00": "#042124",
@@ -859,7 +859,7 @@
     }
   },
   "tokyo": {
-    "name": "Tokio",
+    "name": "Shibuya, Tokio",
     "css": {
       "--ssc-accent": "#fb9307",
       "--ssc-base00": "#011820",
@@ -874,7 +874,7 @@
     }
   },
   "greenneon": {
-    "name": "Neon Shinjuku",
+    "name": "Neonsteeg",
     "css": {
       "--ssc-accent": "#ea5c69",
       "--ssc-base00": "#0c1710",
@@ -888,7 +888,7 @@
     }
   },
   "morninglake": {
-    "name": "Ochtendmeer",
+    "name": "Spiegelmeer",
     "css": {
       "--ssc-accent": "#82a6b5",
       "--ssc-base00": "#0e1a1a",
@@ -903,7 +903,7 @@
     }
   },
   "bluemountain": {
-    "name": "Blauwe bergen",
+    "name": "Bergmeer",
     "css": {
       "--ssc-accent": "#044d80",
       "--ssc-base00": "#c8d9e0",
@@ -918,7 +918,7 @@
     }
   },
   "cloudyluna": {
-    "name": "Bewolkte maan",
+    "name": "Volle maan boven de wolken",
     "css": {
       "--ssc-accent": "#c5718b",
       "--ssc-base00": "#0e0f1a",
@@ -932,7 +932,7 @@
     }
   },
   "redsky": {
-    "name": "Rode lucht",
+    "name": "Rode zon achter bergen",
     "css": {
       "--ssc-accent": "#f46773",
       "--ssc-base00": "#021b22",
@@ -946,7 +946,7 @@
     }
   },
   "dino": {
-    "name": "Dino",
+    "name": "Dino in de wei",
     "css": {
       "--ssc-accent": "#f1d98f",
       "--ssc-base00": "#174755",
@@ -961,7 +961,7 @@
     }
   },
   "lonelycat": {
-    "name": "Eenzame kat",
+    "name": "Station aan zee",
     "css": {
       "--ssc-accent": "#eca009",
       "--ssc-base00": "#011122",
@@ -975,7 +975,7 @@
     }
   },
   "hole": {
-    "name": "Zwart gat",
+    "name": "Zwart gat (close-up)",
     "css": {
       "--ssc-accent": "#b7734f",
       "--ssc-base00": "#100d0d",
@@ -989,7 +989,7 @@
     }
   },
   "redmoon": {
-    "name": "Rode maan",
+    "name": "Rode zon boven zee",
     "css": {
       "--ssc-accent": "#d26266",
       "--ssc-base00": "#0b0708",
@@ -1003,7 +1003,7 @@
     }
   },
   "sunset": {
-    "name": "Zonsondergang",
+    "name": "Weg naar de zonsondergang",
     "css": {
       "--ssc-accent": "#f57166",
       "--ssc-base00": "#121120",
@@ -1031,7 +1031,7 @@
     }
   },
   "f40": {
-    "name": "Rosé F40",
+    "name": "Ferrari F40",
     "css": {
       "--ssc-accent": "#72283e",
       "--ssc-base00": "#fa9bb1",
@@ -1046,7 +1046,7 @@
     }
   },
   "purpleporsche": {
-    "name": "Neon Porsche",
+    "name": "Porsche 911 in neon",
     "css": {
       "--ssc-accent": "#e14aa0",
       "--ssc-base00": "#0a080f",
@@ -1060,7 +1060,7 @@
     }
   },
   "bigsur": {
-    "name": "Big Sur",
+    "name": "Bergweg",
     "css": {
       "--ssc-accent": "#7e8caf",
       "--ssc-base00": "#070b0d",
@@ -1075,7 +1075,7 @@
     }
   },
   "alps": {
-    "name": "Alpen",
+    "name": "Bergen in het blauwe uur",
     "css": {
       "--ssc-accent": "#fca434",
       "--ssc-base00": "#010f20",
@@ -1090,7 +1090,7 @@
     }
   },
   "darkfuji": {
-    "name": "Donkere Fuji",
+    "name": "Fuji in de schemering",
     "css": {
       "--ssc-accent": "#c08b55",
       "--ssc-base00": "#110d08",
@@ -1104,7 +1104,7 @@
     }
   },
   "audi": {
-    "name": "Audi",
+    "name": "Audi A4",
     "css": {
       "--ssc-accent": "#5c9ca4",
       "--ssc-base00": "#0e0a09",
@@ -1118,7 +1118,7 @@
     }
   },
   "rallyaudi": {
-    "name": "Audi Quattro",
+    "name": "Audi Quattro S1 rally",
     "css": {
       "--ssc-accent": "#df9a13",
       "--ssc-base00": "#1d1201",
@@ -1147,7 +1147,7 @@
     }
   },
   "dunes": {
-    "name": "Duinen bij avond",
+    "name": "Witte duinen bij maanlicht",
     "css": {
       "--ssc-accent": "#6e3134",
       "--ssc-base00": "#deb8a4",
@@ -1161,7 +1161,7 @@
     }
   },
   "party": {
-    "name": "Fuchsia feest",
+    "name": "Festival",
     "css": {
       "--ssc-accent": "#e669b2",
       "--ssc-base00": "#190d1c",
@@ -1190,7 +1190,7 @@
     }
   },
   "softwinter": {
-    "name": "Zachte winter",
+    "name": "Winterbos in de zon",
     "css": {
       "--ssc-accent": "#754d35",
       "--ssc-base00": "#e3d6cf",
@@ -1204,7 +1204,7 @@
     }
   },
   "grassy": {
-    "name": "Grasbos",
+    "name": "Dennenbos",
     "css": {
       "--ssc-accent": "#aac873",
       "--ssc-base00": "#151f15",
@@ -1218,7 +1218,7 @@
     }
   },
   "misty": {
-    "name": "Mistige bergen",
+    "name": "Mistige heuvels",
     "css": {
       "--ssc-accent": "#746100",
       "--ssc-base00": "#fbe4aa",
@@ -1241,19 +1241,21 @@
    * Light only hold the themes that fit no subject group.
    */
   var SSC_THEME_CATEGORIES = {
-    "car": ["911", "audi", "e30", "f40", "mclaren", "monaco", "neonmclaren", "purpleporsche", "rallyaudi"],
+    "supercars": ["911", "f40", "mclaren", "monaco", "neonmclaren"],
+    "streetcars": ["audi", "e30", "purpleporsche", "rallyaudi"],
     "japan": ["darkfuji", "fuji", "greenneon", "japan", "nightlife", "tokyo"],
-    "space": ["cloudyluna", "galaxy", "gargantua", "hole", "luna", "redmoon", "space", "vax"],
-    "games": ["gameart1", "gameart2", "gameart3", "gta6", "lucia", "mbappe", "minecraft"],
+    "city": ["party", "stalker", "tech"],
+    "space": ["cloudyluna", "galaxy", "gargantua", "hole", "ldev", "luna", "space"],
+    "games": ["gameart1", "gameart2", "gameart3", "gta6", "lucia", "mbappe", "minecraft", "vax"],
     "animals": ["dino", "dragon", "lonelycat", "otters"],
-    "mountains": ["alps", "bigsur", "bluemountain", "lost", "misty", "mountain", "snowmountains"],
-    "water": ["lake", "morninglake", "ocean", "summer"],
-    "sky": ["aurora", "birb", "dunes", "redsky", "sand", "sunset"],
-    "seasons": ["christmastree", "fall", "grassy", "matcha", "smkerst", "softwinter", "winter"],
-    "night": ["helloworld", "ldev", "night", "party", "stalker", "tech"],
+    "mountains": ["alps", "bigsur", "bluemountain", "lake", "misty", "morninglake", "mountain", "snowmountains"],
+    "water": ["lost", "night", "ocean", "summer"],
+    "sky": ["aurora", "birb", "dunes", "redmoon", "redsky", "sand", "sunset"],
+    "forest": ["chocolate", "fall", "grassy", "matcha", "white"],
+    "winter": ["christmastree", "pink", "smkerst", "softwinter", "winter"],
     "system": ["applelogo", "blueaesthetic", "macos", "sm", "surface", "windows11", "windows11abstract", "windows11blue"],
-    "dark": ["chocolate", "darkglass", "default", "purple"],
-    "light": ["boringwhite", "fairyblue", "infinitypurple", "lightglass", "pink", "pinkabstract", "white"]
+    "abstract": ["darkglass", "default", "helloworld", "infinitypurple", "lightglass", "pinkabstract", "purple"],
+    "plain": ["boringwhite", "fairyblue"]
   };
 
   /**
@@ -1307,4 +1309,9 @@
   window.SSC_THEME_CATEGORIES = SSC_THEME_CATEGORIES;
   window.SSC_THEMES_NO_BG = SSC_THEMES_NO_BG;
   window.sscThemeBackground = sscThemeBackground;
+  /** A small copy (480x300) of the background for pickers: loads in a blink instead of a full photo per tile. */
+  window.sscThemeThumb = function (themeId) {
+    var full = sscThemeBackground(themeId);
+    return full ? full.replace("/assets/themes/", "/assets/themes/thumbs/") : "";
+  };
 })();
